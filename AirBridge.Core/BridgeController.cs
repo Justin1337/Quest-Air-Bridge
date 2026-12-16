@@ -121,7 +121,8 @@ public sealed partial class BridgeController : IBridgeSession
             // Auch manuell ausgelöste Prüfungen vertragen eine kurze DNS-Störung.
             // Automatisch stoppen darf weiterhin nur der Sitzungsmonitor.
             var watching = ShouldMonitor;
-            var net = await CheckInternetAsync(budget.Token, watching ? _initialRoute : null, watching ? 5000 : 8000);
+            var net = await CheckInternetAsync(budget.Token, watching ? _initialRoute : null, watching ? 5000 : 8000,
+                retryMissingProfile: monitor && watching);
             var adapter = await readAdapter;
             if (watching && net.Transient)
             {
@@ -910,7 +911,7 @@ public sealed partial class BridgeController : IBridgeSession
         bool Transient = false, NetworkInterface[]? Adapters = null);
 
     private static async Task<InternetCheck> CheckInternetAsync(CancellationToken token = default,
-        uint? expectedRoute = null, int timeoutMs = 8000, bool includeAdapters = false)
+        uint? expectedRoute = null, int timeoutMs = 8000, bool includeAdapters = false, bool retryMissingProfile = false)
     {
         uint? observed = null;
         try
@@ -918,8 +919,8 @@ public sealed partial class BridgeController : IBridgeSession
             token.ThrowIfCancellationRequested();
             var profile = NetworkInformation.GetInternetConnectionProfile();
             if (profile is null || profile.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.InternetAccess)
-                return new(false, "kein Windows-Internetprofil", null);
-            if (GetBestInterface(0x01010101, out var route) != 0)
+                return MissingInternetProfile(retryMissingProfile, expectedRoute, ReadInternetRoute);
+            if (ReadInternetRoute() is not uint route)
                 return new(false, "Route zum Internet-Testziel nicht lesbar", null);
             if (expectedRoute.HasValue && expectedRoute.Value != route)
                 return new(false, "Der bisherige Internetweg ist nicht mehr verfügbar.", route);
@@ -938,7 +939,7 @@ public sealed partial class BridgeController : IBridgeSession
             if (!response.IsSuccessStatusCode)
                 return new(false, $"HTTPS-Status {(int)response.StatusCode}", route,
                     Transient: (int)response.StatusCode is 408 or 500 or 502 or 503 or 504);
-            if (GetBestInterface(0x01010101, out var latest) != 0 || latest != route)
+            if (ReadInternetRoute() != route)
                 return new(false, "Der bisherige Internetweg ist nicht mehr verfügbar.", null);
             var (name, adapters) = ReadRouteDetails(route, includeAdapters, TryReadRouteAlias,
                 NetworkInterface.GetAllNetworkInterfaces);

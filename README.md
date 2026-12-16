@@ -2,6 +2,8 @@
 
 **Deutsch** · [Read in English](README.en.md)
 
+**[Windows-Setup 0.5.24 herunterladen (x64)](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/Quest-Air-Bridge-0.5.24-x64-Setup.exe)** · [SHA-256 prüfen](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/SHA256SUMS.txt) · [Versionshinweise](https://github.com/Justin1337/Quest-Air-Bridge/releases/tag/v0.5.24)
+
 [Installation](#installation) · [WLAN einrichten](#wlan-einrichten) · [QR-Code](#wlan-qr-code) · [Datenverlauf](#datenverlauf) · [Leistungsmodus](#leistungsmodus) · [Menü](docs/images/menu.png) · [Treiber](docs/DRIVER.md#deutsch) · [Deinstallation](#deinstallation)
 
 Quest Air Bridge baut unter Windows mit der D-Link DWA-F18 ein eigenes 5-GHz-WLAN für die Meta Quest auf. Der PC bleibt über seinen bisherigen LAN- oder WLAN-Adapter online. Für die Bildübertragung brauchst du zusätzlich eine Streaming-App auf dem PC und der Quest.
@@ -16,18 +18,18 @@ Quest Air Bridge baut unter Windows mit der D-Link DWA-F18 ein eigenes 5-GHz-WLA
 
 ## Installation
 
-Aus dem Quellcode kannst du das [Windows-Setup bauen](BUILD.md). Es enthält die App und den Helfer zur Treiberinstallation. Für das fertige Setup brauchst du weder ein eigenes Zertifikat noch PowerShell oder ein SDK. Die zehn Realtek-Dateien sind separat erforderlich, falls der Treiber fehlt. [Treiberquellen und Rücknahme](docs/DRIVER.md#deutsch)
+Das [Windows-Setup](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/Quest-Air-Bridge-0.5.24-x64-Setup.exe) enthält die App, die .NET-Laufzeit und den Helfer zur Treiberinstallation. Für die Installation brauchst du weder ein eigenes Zertifikat noch PowerShell oder ein SDK. Falls der Realtek-Treiber fehlt, brauchst du die Treiberdateien separat. [Treiberquellen und Rücknahme](docs/DRIVER.md#deutsch) · [Selbst bauen](BUILD.md)
 
-1. Prüfe die Herkunft und die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.20-x64-Setup.exe`. Das Setup ist unsigniert. Falls Windows SmartScreen den Start blockiert, brich ab.
-2. Öffne das Setup per Doppelklick und bestätige die Windows-Administratorabfrage. Wähle für die App einen neuen oder leeren Ordner auf einer lokalen Festplatte oder SSD. Netzlaufwerke, Laufwerkswurzeln und umgeleitete Ordner sind ausgeschlossen. Ein Desktop-Symbol ist optional.
-3. Öffne **Quest Air Bridge (Desktop)** im Startmenü. Die App läuft mit normalen Benutzerrechten. Deutsch ist voreingestellt. **EN** und **DE** wechseln die Sprache.
+1. Prüfe die Herkunft und die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.24-x64-Setup.exe`. Das Setup ist unsigniert. Falls Windows SmartScreen den Start blockiert, brich ab.
+2. Öffne das Setup per Doppelklick. Bestätige die Windows-Administratorabfrage und wähle im Sprachdialog **Deutsch** oder **English**. Wähle für die App einen neuen oder leeren Ordner auf einer lokalen Festplatte oder SSD. Netzlaufwerke, Laufwerkswurzeln und umgeleitete Ordner sind ausgeschlossen. Ein Desktop-Symbol ist optional.
+3. Für den direkten Start setze auf der letzten Seite den Haken bei **Quest Air Bridge jetzt starten** und klicke auf **Fertigstellen**. Du kannst die App auch später über **Quest Air Bridge (Desktop)** im Startmenü öffnen. Deutsch ist voreingestellt. **EN** und **DE** wechseln die Sprache.
 4. **Falls der Treiber fehlt oder veraltet ist**, schließe genau eine DWA-F18 an und wähle **☰ → Treiberhilfe → Treiber installieren …**. Die App prüft die installierte Version. Sie bietet Realtek `1.27.831.2023` nur bei fehlendem oder älterem Treiber an. Bestätige die Installation in der App und anschließend die Windows-Administratorabfrage. [Treiberanleitung](docs/DRIVER.md#deutsch)
 
 Die Helfer für Treiberinstallation und Freigabeprüfung sowie das Deinstallationsprogramm liegen unter `%ProgramFiles%\Quest Air Bridge Desktop`. Falls du zwei Startmenüeinträge siehst, wähle den mit dem VR-Headset.
 
 ### Bestehende Installation ändern
 
-Stoppe die Sitzung, schließe die App und öffne das Setup erneut. Für die Desktop-Versionen 0.4.0 bis 0.4.3 und 0.5.0 bis 0.5.20 bietet der Assistent drei Möglichkeiten.
+Stoppe die Sitzung, schließe die App und öffne das Setup erneut. Für die Desktop-Versionen 0.4.0 bis 0.4.3 und 0.5.0 bis 0.5.24 bietet der Assistent drei Möglichkeiten.
 
 - **Aktualisieren oder reparieren** behält den bisherigen Installationsordner bei. Das Setup aktualisiert passende Verknüpfungen im Startmenü und bei gewähltem Desktop-Symbol auch auf dem Desktop. Beide verwenden `QuestAirBridge-Headset.ico`.
 - **Installationsordner wechseln** lässt dich zuerst einen neuen Ordner wählen. Bestätige den Wechsel und anschließend die reguläre Deinstallation. Danach installiert der Assistent die App am neuen Ort.
@@ -99,7 +101,7 @@ Mit **Tab** wechselst du im Kurzmenü zwischen den Einträgen. Die **Leertaste**
 
 **Leistungsmodus** ist standardmäßig aus. Der Schalter im Kurzmenü und unter **☰** wirkt sofort, auch vor dem WLAN-Start. Der Stromverbrauch kann steigen.
 
-Kann Windows den Sender kurzzeitig nicht bestätigen, wechselt das WLAN-Symbol auf Rot. QR-Code und Datenrate verschwinden. Bestätigt die anschließende Prüfung die laufende Sitzung, bleibt der Leistungsmodus eingeschaltet. Andernfalls stellt die App die vorherigen Einstellungen wieder her. Du kannst den Modus auch während der Prüfung ausschalten.
+Kann Windows den Sender kurzzeitig nicht bestätigen, wechselt das WLAN-Symbol auf Rot. QR-Code und Datenrate verschwinden. Die App prüft einmal nach. War die Internetprüfung gerade erfolgreich, prüft sie nach 200 Millisekunden nur den lokalen Sender, den Adapter und die Route. Bestätigt die Prüfung die laufende Sitzung, bleibt der Leistungsmodus eingeschaltet. Andernfalls stellt die App die vorherigen Einstellungen wieder her. Du kannst den Modus jederzeit ausschalten.
 
 - **Energieplan** · Im Netzbetrieb kann die App einen bereits vorhandenen Plan **Ultimative Leistung** aktivieren. Wenn du das Netzteil abziehst, nimmt die App ihren Planwechsel bei der nächsten Prüfung zurück. Möchtest du den Plan nach dem Einstecken wieder nutzen, schalte den Leistungsmodus aus und erneut ein.
 - **Planstatus** · Unter **☰ → Leistungsmodus** siehst du, ob der Plan aktiv ist. Du kannst den Hinweis auch im Kurzmenü lesen, wenn du den Mauszeiger über den Schalter bewegst. Die App unterscheidet zwischen fehlender Netzstrombestätigung, einem fehlenden passenden Plan, einem Wechsel außerhalb der App und einem Fehler beim Lesen oder Umschalten. Eine eigene Planwahl in Windows bleibt erhalten.
@@ -121,11 +123,11 @@ Mit **Tab** wechselst du zwischen den sichtbaren Bedienelementen. **Esc** schlie
 - **[Treiber zurücksetzen](docs/DRIVER.md#treiber-zurücksetzen)** · Vor einem Update sichert die App den bisherigen Treiber. Meldet Windows nach einem abgebrochenen Update Code 28 und ist der DWA-F18 kein Treiber mehr zugewiesen, wähle zuerst **☰ → Treiberhilfe → Zurücksetzen …**. War schon vor der Erstinstallation kein Treiber zugewiesen, löst die Rücknahme nur die Zuordnung. Windows kann den Treiber erneut zuweisen.
 - **WLAN-Zugriff** · [Windows kann die Standortfreigabe verlangen](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes), weil WLAN-Daten Rückschlüsse auf den Standort erlauben. Die App fragt keine Koordinaten ab.
 - **Hotspot schaltet sich in Pausen aus** · Öffne **Probleme erkennen**, solange die Air Bridge aktiv und kein Gerät verbunden ist. Wenn Windows die Einstellung meldet, siehst du, ob die [automatische Abschaltung](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager.isnoconnectionstimeoutenabled?view=winrt-26100) eingeschaltet ist. Windows kann den Hotspot fünf Minuten nach dem Trennen des letzten Geräts ausschalten. Die App ändert diese Einstellung nicht.
-- **PC-Internet** · Die App prüft die Route zu `1.1.1.1` sowie DNS und HTTPS für `www.microsoft.com`. Bei einer vorübergehenden DNS- oder HTTPS-Störung prüft sie während der Sitzung einmal kurz nach, sofern Route und Sender unverändert sind. Bei einem Routenwechsel oder anhaltendem Fehler versucht sie, die eigene Sitzung zu beenden.
+- **PC-Internet** · Die App prüft die Route zu `1.1.1.1` sowie DNS und HTTPS für `www.microsoft.com`. Fehlt während der automatischen Prüfung das Windows-Internetprofil oder gibt es eine vorübergehende DNS- oder HTTPS-Störung, prüft die App bei unveränderter Route und aktivem Sender einmal kurz nach. Bei einem Routenwechsel oder anhaltendem Fehler versucht sie, die eigene Sitzung zu beenden.
 
 ## Deinstallation
 
-Wähle **Stoppen** und schließe die App. Du kannst **Quest Air Bridge 0.5.20 (x64)** auch über **Windows-Einstellungen → Apps → Installierte Apps** entfernen. Auf Windows 10 heißt die Liste **Apps & Features**. Der installierte DWA-F18-Treiber und die lokale Treibersicherung bleiben erhalten.
+Wähle **Stoppen** und schließe die App. Du kannst **Quest Air Bridge 0.5.24 (x64)** auch über **Windows-Einstellungen → Apps → Installierte Apps** entfernen. Auf Windows 10 heißt die Liste **Apps & Features**. Der installierte DWA-F18-Treiber und die lokale Treibersicherung bleiben erhalten.
 
 ## Herkunft und Lizenz
 

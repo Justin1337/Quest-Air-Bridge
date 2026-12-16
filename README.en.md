@@ -2,6 +2,8 @@
 
 [Auf Deutsch lesen](README.md) · **English**
 
+**[Download the Windows installer 0.5.24 (x64)](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/Quest-Air-Bridge-0.5.24-x64-Setup.exe)** · [SHA-256 checksum](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/SHA256SUMS.txt) · [Release notes](https://github.com/Justin1337/Quest-Air-Bridge/releases/tag/v0.5.24)
+
 [Installation](#installation) · [Set up Wi-Fi](#set-up-wi-fi) · [QR code](#wi-fi-qr-code) · [Traffic history](#traffic-history) · [Performance mode](#performance-mode) · [Menu](docs/images/menu-en.png) · [Driver](docs/DRIVER.md#english) · [Uninstall](#uninstall)
 
 Quest Air Bridge uses a D-Link DWA-F18 to create a dedicated 5 GHz Wi-Fi network for a Meta Quest headset. Your Windows PC keeps its existing Ethernet or Wi-Fi connection to the internet. To stream a desktop or game, you also need streaming software on the PC and headset.
@@ -16,18 +18,18 @@ Quest Air Bridge uses a D-Link DWA-F18 to create a dedicated 5 GHz Wi-Fi network
 
 ## Installation
 
-You can [build the Windows installer](BUILD.md) from this source. It includes the app and a driver installation helper. Running the installer requires no personal certificate, PowerShell or SDK. If the driver is missing, you need the ten Realtek files separately. [Driver sources and rollback](docs/DRIVER.md#english)
+The [Windows installer](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.5.24/Quest-Air-Bridge-0.5.24-x64-Setup.exe) includes the app, the .NET runtime and a driver installation helper. Running the installer requires no personal certificate, PowerShell or SDK. If the Realtek driver is missing, you need the driver files separately. [Driver sources and rollback](docs/DRIVER.md#english) · [Build from source](BUILD.md)
 
-1. Verify the source and SHA-256 checksum for `Quest-Air-Bridge-0.5.20-x64-Setup.exe`. The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
-2. Double-click the installer and approve the Windows administrator prompt. Choose a new or empty folder on a local hard drive or SSD. Network drives, drive roots and redirected folders are unsupported. You can also add a desktop shortcut.
-3. Open **Quest Air Bridge (Desktop)** from the Start menu. The app runs with standard user permissions. It opens in German by default. Select **EN** for English or **DE** for German.
+1. Verify the source and SHA-256 checksum for `Quest-Air-Bridge-0.5.24-x64-Setup.exe`. The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
+2. Double-click the installer. Approve the Windows administrator prompt and choose **English** or **Deutsch** in the language dialog. Choose a new or empty folder on a local hard drive or SSD. Network drives, drive roots and redirected folders are unsupported. You can also add a desktop shortcut.
+3. To open the app right away, select **Launch Quest Air Bridge now** on the last page and click **Finish**. You can also open **Quest Air Bridge (Desktop)** from the Start menu later. The app opens in German by default. Select **EN** for English or **DE** for German.
 4. **If the driver is missing or outdated**, connect just one DWA-F18 and select **☰ → Driver help → Install driver …**. The app checks the installed version and offers Realtek `1.27.831.2023` only if the driver is missing or older. Confirm the installation in the app and approve the Windows administrator prompt. [Driver guide](docs/DRIVER.md#english)
 
 The driver installation helper, sharing helper and uninstaller stay in `%ProgramFiles%\Quest Air Bridge Desktop`. If you see two Start menu entries, choose the one with the VR headset icon.
 
 ### Change an existing installation
 
-Stop the session, close the app and run setup again. For desktop versions 0.4.0 through 0.4.3 and 0.5.0 through 0.5.20, the wizard offers three options.
+Stop the session, close the app and run setup again. For desktop versions 0.4.0 through 0.4.3 and 0.5.0 through 0.5.24, the wizard offers three options.
 
 - **Update or repair** keeps the current installation folder. Setup refreshes matching Start menu shortcuts and, if you select the desktop icon, the desktop shortcut. Both use `QuestAirBridge-Headset.ico`.
 - **Change installation folder** lets you choose a new folder first. Confirm the move, then confirm removal in the standard uninstaller. Setup then installs the app in the new folder.
@@ -99,7 +101,7 @@ Use **Tab** to move through the quick menu. Press **Space** to toggle the select
 
 **Performance mode** is off by default. The switch in the quick menu and under **☰** takes effect immediately, even before Wi-Fi starts. Power consumption may increase.
 
-If Windows temporarily loses track of the transmitter, the Wi-Fi symbol turns red and the app hides the QR code and traffic rate. Performance mode stays on if the follow-up check confirms the current session. Otherwise the app restores your previous settings. You can also turn the mode off during the check.
+If Windows temporarily loses track of the transmitter, the Wi-Fi icon turns red and the app hides the QR code and traffic rate. The app checks once more. If the internet check just succeeded, it waits 200 milliseconds and checks only the local transmitter, adapter and route. Performance mode stays on if the check confirms the current session. Otherwise the app restores your previous settings. You can turn the mode off at any time.
 
 - **Power plan** · When the PC is plugged in, the app can activate an existing **Ultimate Performance** plan. If you unplug the PC, the app reverses its plan change at the next check. To use that plan again after plugging in, turn performance mode off and back on.
 - **Plan status** · Open **☰ → Performance mode** or hover over the switch in the quick menu to check the plan. The message tells you if Windows could not confirm AC power, no suitable plan was found, the plan changed outside the app, or reading or switching the plan failed. The app preserves any plan you choose in Windows.
@@ -121,11 +123,11 @@ Press **Tab** to move between visible controls. **Esc** closes the QR code or tr
 - **[Roll back the driver](docs/DRIVER.md#roll-back-the-driver)** · The app backs up the current driver before an update. If an interrupted update leaves the same DWA-F18 without a driver and Windows reports Code 28, select **☰ → Driver help → Roll back …** first. If the device had no driver before the first installation, rollback only removes the association. Windows may assign the driver again.
 - **Wi-Fi access** · [Windows may request location permission](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes) because nearby networks can reveal your location. The app does not request geographic coordinates.
 - **Hotspot turns off during breaks** · Open **Troubleshoot** while the Air Bridge is active with no devices connected. If Windows reports the setting, the results show whether [automatic shutoff](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager.isnoconnectionstimeoutenabled?view=winrt-26100) is enabled. Windows may turn off the hotspot five minutes after the last device disconnects. The app leaves this setting unchanged.
-- **PC internet** · The app checks the route to `1.1.1.1`, resolves `www.microsoft.com` and makes an HTTPS request to that site. During a session, a temporary DNS or HTTPS failure triggers one brief recheck if the route and transmitter are unchanged. If the route changes or the failure persists, the app attempts to stop its own session.
+- **PC internet** · The app checks the route to `1.1.1.1`, resolves `www.microsoft.com` and makes an HTTPS request to that site. If the Windows internet profile is temporarily missing or DNS or HTTPS fails during automatic monitoring, the app checks once more while the route and transmitter remain unchanged. If the route changes or the failure persists, the app attempts to stop its own session.
 
 ## Uninstall
 
-Select **Stop** and close the app. You can also remove **Quest Air Bridge 0.5.20 (x64)** through **Windows Settings → Apps → Installed apps**. On Windows 10, the list is called **Apps & features**. The DWA-F18 driver and local driver backup stay on the PC.
+Select **Stop** and close the app. You can also remove **Quest Air Bridge 0.5.24 (x64)** through **Windows Settings → Apps → Installed apps**. On Windows 10, the list is called **Apps & features**. The DWA-F18 driver and local driver backup stay on the PC.
 
 ## Credits and license
 

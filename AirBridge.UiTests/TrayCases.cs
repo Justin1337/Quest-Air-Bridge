@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 internal static class TrayCases
 {
@@ -174,6 +175,8 @@ internal static class TrayCases
         DisplayCases.Run();
         CheckRegistration();
         CheckAutomation();
+        CheckWakeDuringRecovery();
+        foreach (var phase in Enum.GetValues<ExitPhase>()) CheckSleepDuringExit(phase);
         foreach (var (message, kind) in new (int, TrayIcon.Input)[] {
             (0x0202, TrayIcon.Input.Left), (0x0400, TrayIcon.Input.Left), (0x0203, TrayIcon.Input.Restore),
             (0x0205, TrayIcon.Input.Context), (0x007b, TrayIcon.Input.Context), (0x0401, TrayIcon.Input.Keyboard) })
@@ -216,6 +219,127 @@ internal static class TrayCases
         }
         menu.Finish();
         Console.WriteLine("Kurzmenü DE/EN, Position, Shell-Eingaben und Autostart im Speicher OK");
+    }
+
+    // Die Rücknahme beim Programmstart kann eine Standby-Phase überdauern.
+    private static void CheckWakeDuringRecovery()
+    {
+        var fake = new SessionUiCases.FakeSession();
+        var recovery = new TaskCompletionSource<PerformanceGuard.Result>();
+        var calls = new List<bool>();
+        CancellationToken first = default;
+        var window = new MainWindow(false, false, fake)
+        {
+            HasPerformanceJournal = () => calls.Count < 2,
+            RunPerformance = (restore, _, token) =>
+            {
+                calls.Add(restore);
+                if (calls.Count > 1) return Task.FromResult(PerformanceGuard.Result.Restored);
+                first = token;
+                return recovery.Task;
+            }
+        };
+        var memory = new StartupCases.MemoryStore();
+        var menu = new TrayMenu(new StartupSettings(memory, () => @"C:\Test\AirBridge.Quest3.exe"));
+        menu.Requested += window.RunQuickAction;
+        try
+        {
+            var initializing = window.InitializeSessionAsync();
+            Check(!initializing.IsCompleted && fake.Diagnoses == 0, "Rücknahme vor der ersten Diagnose");
+            window.SuspendSession();
+            window.PopulateQuickMenu(menu);
+            Check(menu.Status.Text == "Standby" && !menu.Start.IsEnabled && !menu.Stop.IsEnabled &&
+                  !menu.Performance.IsEnabled && menu.Performance.IsChecked == false,
+                "Im Standby sind die Sitzungsaktionen im Kurzmenü gesperrt");
+            window.RunQuickAction(TrayMenu.Action.Performance);
+            Check(window.ResumeSessionAsync().IsCompletedSuccessfully && !first.IsCancellationRequested &&
+                  calls.SequenceEqual([true]), "Aufwachen unterbricht oder verdoppelt die Rücknahme nicht");
+
+            recovery.SetResult(PerformanceGuard.Result.RestorePending);
+            DrainDispatcher();
+            window.PopulateQuickMenu(menu);
+            Check(initializing.IsCompletedSuccessfully && fake.Diagnoses == 1 && fake.Interruptions == 1 &&
+                  menu.Start.IsEnabled && !menu.Stop.IsEnabled && menu.Performance.IsEnabled &&
+                  (string)menu.Performance.Content == "Rücknahme erneut versuchen",
+                "Genau eine Diagnose und erneute Rücknahme nach dem Aufwachen möglich");
+
+            window.SetLanguage(true);
+            window.PopulateQuickMenu(menu);
+            Check((string)menu.Performance.Content == "Retry restoration", "Rücknahme im englischen Kurzmenü");
+            Click(menu.Performance, true);
+            window.PopulateQuickMenu(menu);
+            Check(calls.SequenceEqual([true, true]) && menu.Performance.IsChecked == false &&
+                  menu.Performance.IsEnabled && (string)menu.Performance.Content == "Performance mode" &&
+                  window.RecoveryWarning.Visibility == Visibility.Collapsed &&
+                  fake.Starts == 0 && fake.Stops == 0 && fake.Diagnoses == 1 && memory.Writes == 0,
+                "Erneuter Klick stellt nur die Einstellungen wieder her und gibt den Schalter frei");
+        }
+        finally
+        {
+            recovery.TrySetResult(PerformanceGuard.Result.Restored);
+            menu.Finish();
+            window.Close();
+        }
+    }
+
+    private static void DrainDispatcher() =>
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private enum ExitPhase { BeforeStop, Stopping, Restoring, WakeDuringRestore }
+
+    private static void CheckSleepDuringExit(ExitPhase phase)
+    {
+        var fake = new SessionUiCases.FakeSession();
+        var ready = fake.Diagnosis.Result;
+        var afterWake = new TaskCompletionSource<AirBridge.Core.BridgeStatus>();
+        var guard = new TaskCompletionSource<PerformanceGuard.Result>();
+        bool restoring = phase is ExitPhase.Restoring or ExitPhase.WakeDuringRestore;
+        CancellationToken stop = default;
+        var window = new MainWindow(false, false, fake)
+        {
+            HasPerformanceJournal = () => false,
+            RunPerformance = (_, _, token) => { stop = token; return guard.Task; }
+        };
+        int closed = 0;
+        window.Closed += (_, _) => closed++;
+        try
+        {
+            Check(window.InitializeSessionAsync().IsCompletedSuccessfully, "Sitzung vor dem Beenden initialisiert");
+            window.RunQuickAction(TrayMenu.Action.Start);
+            if (restoring)
+            {
+                window.RunQuickAction(TrayMenu.Action.Performance);
+                fake.Stopping.SetResult(ready);
+            }
+            window.RunQuickAction(TrayMenu.Action.Exit);
+            if (phase != ExitPhase.BeforeStop) DrainDispatcher();
+            int stops = phase == ExitPhase.BeforeStop ? 0 : 1;
+            Check(closed == 0 && fake.Stops == stops && (!restoring || stop.IsCancellationRequested),
+                $"Beenden erreicht {phase}");
+
+            // Ein alter Stopp oder eine fertige Rücknahme bestätigt den Sender nach Standby nicht.
+            window.SuspendSession();
+            if (phase == ExitPhase.Stopping) fake.Stopping.SetResult(ready);
+            fake.Diagnosis = afterWake.Task;
+            var resumed = phase == ExitPhase.WakeDuringRestore ? window.ResumeSessionAsync() : null;
+            guard.SetResult(PerformanceGuard.Result.Restored);
+            DrainDispatcher();
+            Check(closed == 0 && fake.Stops == stops && fake.Interruptions == 1 &&
+                  fake.Diagnoses == (resumed == null ? 1 : 2), $"Abschluss wartet auf die neue Diagnose ({phase})");
+            resumed ??= window.ResumeSessionAsync();
+            afterWake.SetResult(ready);
+            DrainDispatcher();
+            Check(resumed.IsCompletedSuccessfully && closed == 1 && fake.Starts == 1 &&
+                  fake.Stops == stops && fake.Diagnoses == 2,
+                $"Erst nach der neuen Diagnose einmalig schließen ({phase})");
+        }
+        finally
+        {
+            guard.TrySetResult(PerformanceGuard.Result.Restored);
+            afterWake.TrySetResult(ready);
+            fake.Stopping.TrySetResult(ready);
+            if (closed == 0) window.Close();
+        }
     }
 
     private static void CheckRegistration()

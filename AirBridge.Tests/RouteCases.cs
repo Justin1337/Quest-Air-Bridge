@@ -33,6 +33,36 @@ internal static class RouteCases
         Check(BridgeController.TryReadRouteAlias(0) == null, "Index null ist kein Adapter");
         var renamed = BridgeController.ReadRouteDetails(route, false, _ => "Neu", Enumerate);
         Check(renamed.Name == "Neu" && renamed.Adapters == null, "Kein alter Name nach Adapterwechsel");
+        CheckProfileLossAsync().GetAwaiter().GetResult();
+    }
+
+    private static async Task CheckProfileLossAsync()
+    {
+        const uint route = 4;
+        int reads = 0, checks = 0;
+        uint? ReadRoute() { reads++; return route; }
+        var success = new BridgeController.InternetCheck(true, "OK", route);
+        Task<BridgeController.InternetCheck> Confirm() { checks++; return Task.FromResult(success); }
+
+        foreach (var expected in new uint?[] { null, 0 })
+            Check(!BridgeController.MissingInternetProfile(true, expected, ReadRoute).Transient, "Keine bekannte Route");
+        var second = BridgeController.MissingInternetProfile(false, route, ReadRoute);
+        Check(!second.Ok && !second.Transient && reads == 0, "Kein weiterer Versuch außerhalb des ersten Monitortests");
+        foreach (var other in new uint?[] { null, 0, 5 })
+        {
+            var changed = BridgeController.MissingInternetProfile(true, route, () => other);
+            Check(!changed.Ok && !changed.Transient && changed.RouteIndex != route, "Abweichende oder fehlende Route");
+        }
+
+        var first = BridgeController.MissingInternetProfile(true, route, ReadRoute);
+        Check(!first.Ok && first.Transient && first.RouteIndex == route && reads == 1, "Profil fehlt bei gleicher Route");
+        await BridgeController.ConfirmTransientAsync(first, route, default, () => false, Confirm);
+        await BridgeController.ConfirmTransientAsync(first, route, new CancellationToken(true), () => true, Confirm);
+        Check(checks == 0, "Keine Gegenprüfung nach Senderverlust oder Stopp");
+        var recovered = await BridgeController.ConfirmTransientAsync(first, route, default, () => true, Confirm);
+        Check(recovered == success && checks == 1, "Profil beim einzigen Gegencheck zurück");
+        var absent = await BridgeController.ConfirmTransientAsync(first, route, default, () => true, () => Task.FromResult(second));
+        Check(absent == second && !absent.Ok && !absent.Transient, "Anhaltender Profilverlust bleibt ein Fehler");
     }
 
     private static void Check(bool success, string detail)

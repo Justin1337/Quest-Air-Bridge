@@ -11,7 +11,7 @@ internal static class GuardCases
 
     internal static void Run()
     {
-        foreach (var mode in new[] { "cancel", "stop", "async-stop", "crash", "retry",
+        foreach (var mode in new[] { "cancel", "stop", "async-stop", "crash", "crash-save", "retry",
                      "restore", "blocked", "restore-blocked", "unavailable" })
         {
             var id = Guid.NewGuid();
@@ -25,7 +25,7 @@ internal static class GuardCases
             info.Environment[TestId] = id.ToString("N");
             info.Environment[TestMode] = mode;
             using var owner = Process.Start(info) ?? throw new IOException();
-            if (!owner.WaitForExit(20_000) || owner.ExitCode != (mode == "crash" ? CrashCode : 0))
+            if (!owner.WaitForExit(20_000) || owner.ExitCode != (mode is "crash" or "crash-save" ? CrashCode : 0))
                 throw new InvalidOperationException($"Wächtertest: Elternprozess {mode}");
             if (mode == "cancel" ? verified.WaitOne(0) : !verified.WaitOne(10_000))
                 throw new InvalidOperationException($"Wächtertest: Rücknahme {mode}");
@@ -44,7 +44,7 @@ internal static class GuardCases
         using var verified = EventWaitHandle.OpenExisting(EventName(id));
         if (args is ["--guard-test-owner"])
         {
-            guardCode = RunOwner(mode);
+            guardCode = RunOwner(mode, id);
         }
         else if (args is ["--session-guard", var pid, var birth] &&
                  int.TryParse(pid, out var owner) && long.TryParse(birth, out var started))
@@ -55,6 +55,21 @@ internal static class GuardCases
             var fake = new PerformanceCases.FakeSystem { OnAc = !noAc };
             var originalPlan = fake.Active;
             var originalProcesses = fake.Running.ToArray();
+            bool exitedDuringSave = false;
+            if (mode == "crash-save")
+            {
+                // Der Plan ist aktiv, die erste Prioritätsänderung erst vorgemerkt.
+                // Den Abbruch exakt hier auslösen, ohne vom Scheduler abzuhängen.
+                fake.AfterSave = () =>
+                {
+                    if (fake.Log is not { Processes.Length: 1 }) return;
+                    fake.AfterSave = null;
+                    using var parent = Process.GetProcessById(owner);
+                    using var saved = EventWaitHandle.OpenExisting(EventName(id) + ".Saved");
+                    saved.Set();
+                    exitedDuringSave = parent.WaitForExit(10_000);
+                };
+            }
             // Bei reiner Rücknahme stammt das Journal von einer unterbrochenen Sitzung.
             if (mode is "restore" or "restore-blocked") new PerformanceTuning(fake).Refresh();
             fake.PlanRestoreFailures = mode switch
@@ -71,11 +86,13 @@ internal static class GuardCases
                 if (guardCode == 1 && fake.Edits == 0 && fake.Log is null) verified.Set();
                 return true;
             }
+            if (mode == "crash-save" && !exitedDuringSave) return true;
+            int expectedEdits = mode == "crash-save" ? 2 : noAc ? 4 : 6;
             // Nach zwei Fehlschlägen muss nur der ursprüngliche Plan im Journal bleiben.
             var expected = mode is "blocked" or "restore-blocked"
                 ? guardCode == 3 && fake.Edits == 5 && fake.Log is { Processes.Length: 0, Power: { } plan } &&
                   plan.Before == originalPlan && fake.Active == plan.After
-                : guardCode == 0 && fake.Edits == (noAc ? 4 : 6) && fake.Log is null && fake.Active == originalPlan;
+                : guardCode == 0 && fake.Edits == expectedEdits && fake.Log is null && fake.Active == originalPlan;
             bool planVerified = noAc ? fake.Selections == 0 && fake.PlanRestoreAttempts == 0
                                      : fake.PlanRestoreAttempts == (fake.PlanRestoreFailures == 0 ? 1 : 2);
             if (expected && planVerified &&
@@ -85,18 +102,21 @@ internal static class GuardCases
         return true;
     }
 
-    private static int RunOwner(string mode)
+    private static int RunOwner(string mode, Guid id)
     {
+        using var saved = mode == "crash-save"
+            ? new EventWaitHandle(false, EventResetMode.ManualReset, EventName(id) + ".Saved") : null;
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         if (mode == "cancel") stop.Cancel();
         var report = new SessionReport(mode, stop);
         bool restoreOnly = mode is "restore" or "restore-blocked";
         // Derselbe Elternpfad wie in WPF. Der Stopp erfolgt auch einmal asynchron
         // über Progress, während RunAsync auf die nächste Pipe-Zeile wartet.
-        var task = mode == "async-stop"
+        var task = mode is "async-stop" or "crash-save"
             ? Task.Run(() => PerformanceGuard.RunAsync(false,
                 new Progress<PerformanceGuard.Snapshot>(report.Report), stop.Token))
             : PerformanceGuard.RunAsync(restoreOnly, report, stop.Token);
+        if (saved?.WaitOne(10_000) == true) Environment.Exit(CrashCode);
         if (mode == "cancel" && !task.IsCompletedSuccessfully) return 2;
         var result = task.GetAwaiter().GetResult();
         var expected = mode switch

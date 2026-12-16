@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>AirBridge.Quest3</AssemblyName>
-    <Version>0.5.20</Version>
+    <Version>0.5.24</Version>
     <ApplicationIcon>..\packaging\Assets\QuestAirBridge.ico</ApplicationIcon>
     <ApplicationManifest>App.manifest</ApplicationManifest>
   </PropertyGroup>

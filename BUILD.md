@@ -1,4 +1,4 @@
-# Quest Air Bridge 0.5.20 bauen
+# Quest Air Bridge 0.5.24 bauen
 
 Wer die App verwenden möchte, braucht nur das [klassische Windows-Setup](README.md#installation) und einen passenden DWA-F18-Treiber. Diese Anleitung richtet sich an Entwickler.
 
@@ -27,7 +27,9 @@ Der [optionale Gerätetest](AirBridge.Tests/README.md) mit `--hardware` prüft d
 
 Der [Build](packaging/Build-Setup.ps1) veröffentlicht zuerst den ICS-Lesehelfer und den Treiberhelfer. Deren SHA-256-Prüfsummen fließen als `IcsHelperHash` und `DriverHelperHash` in den Build der Oberfläche ein. Das [Inno-Skript](packaging/QuestAirBridge.iss) verpackt die drei Programme samt .NET-Laufzeit, die WPF-Bibliotheken, die Drittanbieterhinweise und das [VR-Symbol](packaging/Assets/QuestAirBridge.ico). Die Verknüpfungen nutzen die installierte Datei `QuestAirBridge-Headset.ico`. Die Ausgabe landet unter `packaging/out/Setup-…`. Ein anderer Compilerpfad lässt sich mit `-IsccPath` angeben. `-NoRestore` nur nach erfolgreicher Wiederherstellung für denselben Zieltyp verwenden. Nach jedem Update der eingebetteten Laufzeit neu bauen und testen.
 
-Die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.20-x64-Setup.exe` steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
+Die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.24-x64-Setup.exe` steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
+
+Die Sprachauswahl erfolgt im normalen Inno-Setup-Dialog. Für Skripte lässt sich die Sprache mit /LANG=de oder /LANG=en festlegen. Bei stiller Installation bleibt die App geschlossen.
 
 Für einen [privaten Offline-Build](packaging/README.md#optionales-offline-setup-mit-lokaler-treiberkopie) verwende `-IncludeLocalDriver`. Nur diese Variante enthält die zehn geprüften Treiberdateien. Der reguläre Build übernimmt auch dann keine Treiberdateien, wenn der Projektordner eine lokale Kopie enthält.
 
@@ -51,4 +53,4 @@ Die [Sitzungsüberwachung](AirBridge.Core/BridgeController.Monitor.cs) erlaubt b
 
 Der [Datenverlauf](AirBridge.Core/BridgeController.Traffic.cs) nutzt die Bytezähler der bestätigten Hotspot-Schnittstelle. Für jede Richtung teilt die App die insgesamt übertragenen Bits durch die Gesamtdauer der letzten bis zu 15 Messintervalle. Ein Senderwechsel, ein Zählerrücklauf oder eine Messlücke von mehr als zehn Sekunden setzt den Verlauf zurück.
 
-Für Änderungen die Sitzung stoppen, die App schließen und das [Setup erneut öffnen](README.md#bestehende-installation-ändern). Auch beim Update von 0.5.19 auf 0.5.20 bleibt der bisherige Ordner erhalten. Ein Ordnerwechsel erfordert vor der Neuinstallation die separat bestätigte Deinstallation. Zum Entfernen genügt die Option **Deinstallieren** oder **Einstellungen → Apps → Installierte Apps**. Ein bereits in Windows installierter Treiber bleibt erhalten.
+Für Änderungen die Sitzung stoppen, die App schließen und das [Setup erneut öffnen](README.md#bestehende-installation-ändern). Auch beim Update von 0.5.22 auf 0.5.24 bleibt der bisherige Ordner erhalten. Ein Ordnerwechsel erfordert vor der Neuinstallation die separat bestätigte Deinstallation. Zum Entfernen genügt die Option **Deinstallieren** oder **Einstellungen → Apps → Installierte Apps**. Ein bereits in Windows installierter Treiber bleibt erhalten.

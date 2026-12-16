@@ -50,6 +50,7 @@ var tests = new List<(string Name, Action Run)>
     ("Datenrate nur für dieselbe laufende Sitzung", TrafficCases),
     ("Zeitgewichteter Verlauf und Messlücken", TrafficHistoryCases.Run),
     ("Leistungsmodus und Wiederherstellung mit Testdaten", PerformanceCases.Run),
+    ("Manuell gesetzte Prioritäten während eines Fokuswechsels", PerformanceCases.FocusPriorityOverrides),
     ("Energieplan bei Netzwechsel, externer Wahl und Fehlern", PerformanceCases.PlanDecisions),
     ("Wiederanlauf der Rücknahme an 64 Unterbrechungspunkten", PerformanceResumeCases.Run),
     ("Lesende Prozessauswahl und Zuordnung", ProcessBenchmark.Check),

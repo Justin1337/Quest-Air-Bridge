@@ -17,6 +17,85 @@ public sealed partial class BridgeController
 
     public Task<BridgeStatus> CheckActiveSessionAsync() => RunSessionCheckAsync(monitor: true);
 
+    internal enum SenderCheck { Off, Unclear, AdapterChanged, RouteChanged, Measure }
+
+    internal static SenderCheck EvaluateSenderCheck(TetheringOperationalState state,
+        bool? sameDevice, uint expectedRoute, uint? currentRoute)
+    {
+        if (state == TetheringOperationalState.Off) return SenderCheck.Off;
+        if (state != TetheringOperationalState.On) return SenderCheck.Unclear;
+        if (sameDevice == false) return SenderCheck.AdapterChanged;
+        if (currentRoute is null or 0) return SenderCheck.Unclear;
+        if (currentRoute != expectedRoute) return SenderCheck.RouteChanged;
+        return sameDevice == true ? SenderCheck.Measure : SenderCheck.Unclear;
+    }
+
+    // Nach erfolgreicher Internetprüfung genügen lokale Messwerte. Nur ein
+    // notwendiger Stopp führt wie üblich zur Internetprüfung nach dem Abschalten.
+    public async Task<BridgeStatus?> RecheckSenderAsync()
+    {
+        using var check = new CancellationTokenSource();
+        if (Interlocked.CompareExchange(ref _activeCheck, check, null) != null) return null;
+        try
+        {
+            await Task.Delay(200, check.Token).ConfigureAwait(false);
+            if (!_gate.Wait(0)) return null;
+            try
+            {
+                if (!ShouldMonitor || check.IsCancellationRequested || _initialRoute is not uint route ||
+                    _senderId is not Guid expected) return null;
+                PnpNetworkAdapter? adapter = null;
+                bool? sameDevice = null;
+                try
+                {
+                    adapter = PnpNetworkAdapter.Find();
+                    sameDevice = SameDevice(adapter);
+                }
+                catch (Exception) { /* Ein Lesefehler belegt keinen USB-Verlust. */ }
+                var current = ReadInternetRoute();
+                if (!ShouldMonitor || check.IsCancellationRequested) return null;
+                var state = ReadOwnedState();
+                var result = EvaluateSenderCheck(state, sameDevice, route, current);
+                // ReadOwnedState gibt bei Aus den Besitz frei. Ein späteres
+                // Ein darf weder die Anzeige reaktivieren noch gestoppt werden.
+                if (current != route)
+                    _internet = current is null ? "Route zum Internet-Testziel nicht lesbar" :
+                        "Der bisherige Internetweg ist nicht mehr verfügbar.";
+                if (result == SenderCheck.Off)
+                    return Status("Aus", "Keine eigene Sitzung mehr vorhanden.", sameDevice == true && current == route,
+                        false, adapter, missing: adapter is null);
+                if (!ShouldMonitor || check.IsCancellationRequested) return null;
+                if (result is SenderCheck.AdapterChanged or SenderCheck.RouteChanged)
+                {
+                    var reason = result == SenderCheck.AdapterChanged
+                        ? "Die DWA-F18 wurde entfernt oder neu zugeordnet." : _internet;
+                    try { return await RejectOwnedSessionAsync(reason); }
+                    catch (Exception ex)
+                    {
+                        // Ein angeforderter Stopp darf nicht im alten Senderbefund verschwinden.
+                        return Status("Stopfehler", $"{reason} {Explain(ex)}", false, _ownedManager is not null,
+                            adapter, missing: adapter is null);
+                    }
+                }
+                if (result == SenderCheck.Unclear)
+                {
+                    if (state != TetheringOperationalState.On)
+                        return Status("Zustand prüfen", $"Eigene Sitzung meldet {state}; Besitz bleibt für Stop erhalten.",
+                            false, true, adapter, missing: adapter is null);
+                    return current is null
+                        ? Status("Internet prüfen", $"Die PC-Internetprüfung ist fehlgeschlagen: {_internet}",
+                            false, true, adapter, missing: adapter is null)
+                        : null;
+                }
+                if (!ReadSenderTraffic(expected) || !ShouldMonitor || check.IsCancellationRequested) return null;
+                return ActiveStatus(_ownedManager!, adapter!);
+            }
+            finally { _gate.Release(); }
+        }
+        catch (Exception) { return null; }
+        finally { Interlocked.CompareExchange(ref _activeCheck, null, check); }
+    }
+
     private async Task<BridgeStatus> RunSessionCheckAsync(bool monitor)
     {
         using var check = new CancellationTokenSource();
@@ -25,7 +104,7 @@ public sealed partial class BridgeController
         finally { Interlocked.CompareExchange(ref _activeCheck, null, check); }
     }
 
-    // Bei einer einzelnen DNS-/HTTPS-Störung genau ein kurzer Gegencheck.
+    // Bei einer einzelnen Profil-, DNS- oder HTTPS-Störung genau ein kurzer Gegencheck.
     // Das gemeinsame Acht-Sekunden-Budget läuft weiter. Kein Hotspot-Neustart.
     internal static async Task<InternetCheck> ConfirmTransientAsync(InternetCheck first,
         uint? expected, CancellationToken token, Func<bool> stillActive,

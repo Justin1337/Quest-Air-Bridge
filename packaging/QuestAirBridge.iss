@@ -74,6 +74,8 @@ de.SelectDirBrowseLabel=Wähle mit „Durchsuchen …“ den Ordner für die App
 en.SelectDirBrowseLabel=Choose the app folder with Browse. The sharing helper and uninstaller stay in Program Files.
 
 [CustomMessages]
+de.StartNow=Quest Air Bridge jetzt starten
+en.StartNow=Launch Quest Air Bridge now
 de.DriverFolderBlocked=Der Treiberordner enthält fremde oder geänderte Dateien oder ist umgeleitet. Bitte prüfe den Ordner %1.
 en.DriverFolderBlocked=The driver folder contains unexpected or modified files or is redirected. Please check %1.
 de.FixedPath=Bitte wähle einen lokalen Ordner ohne Umleitung. Netzlaufwerke und Laufwerkswurzeln sind nicht möglich.
@@ -130,11 +132,12 @@ Source: "{#DriverStage}\netrtwlanufb.inf"; DestDir: "{#DriverDest}"; Flags: igno
 Source: "{#DriverStage}\rtwlanufb.sys"; DestDir: "{#DriverDest}"; Flags: ignoreversion
 #endif
 
-; Die App wird ausschließlich über normale Verknüpfungen gestartet.
-; Keine Ausführung im erhöhten Prozess des Installers.
 [Icons]
 Name: "{autoprograms}\{#Product} (Desktop)"; Filename: "{app}\AirBridge.Quest3.exe"; WorkingDir: "{app}"; IconFilename: "{#ServiceDir}\{#VrIcon}"; Check: CanCreateStartLink
 Name: "{autodesktop}\{#Product}"; Filename: "{app}\AirBridge.Quest3.exe"; WorkingDir: "{app}"; IconFilename: "{#ServiceDir}\{#VrIcon}"; Tasks: desktopicon; Check: CanCreateDesktopLink
+
+[Run]
+Filename: "{app}\AirBridge.Quest3.exe"; Parameters: "--after-setup"; WorkingDir: "{app}"; Description: "{cm:StartNow}"; Flags: postinstall nowait skipifsilent unchecked runasoriginaluser
 
 [Code]
 const
@@ -156,6 +159,18 @@ var
   Maintenance: TInputOptionWizardPage;
   ExistingDir, ExistingVersion: String;
   Installed, Removed, CloseAfterRemoval: Boolean;
+
+function SetWindowPos(Wnd: HWND; After: Integer; X, Y, W, H: Integer; Flags: Cardinal): Boolean;
+  external 'SetWindowPos@user32.dll stdcall';
+
+// Den Assistenten sichtbar halten, ohne den Fokus laufend zurückzuholen.
+procedure PinSetup(Wnd: HWND; Pinned: Boolean);
+var
+  Order: Integer;
+begin
+  if Pinned then Order := -1 else Order := -2;
+  SetWindowPos(Wnd, Order, 0, 0, 0, 0, $0013);
+end;
 
 function FileAttributes(Path: String): Integer;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -362,7 +377,9 @@ begin
      (Version <> '0.5.8') and (Version <> '0.5.9') and (Version <> '0.5.10') and
      (Version <> '0.5.11') and (Version <> '0.5.12') and (Version <> '0.5.13') and
      (Version <> '0.5.14') and (Version <> '0.5.15') and (Version <> '0.5.16') and
-     (Version <> '0.5.17') and (Version <> '0.5.18') and (Version <> '0.5.19') and (Version <> '{#ProductVersion}') then Exit;
+     (Version <> '0.5.17') and (Version <> '0.5.18') and (Version <> '0.5.19') and
+     (Version <> '0.5.20') and (Version <> '0.5.21') and (Version <> '0.5.22') and (Version <> '0.5.23') and
+     (Version <> '{#ProductVersion}') then Exit;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', Command) then Exit;
   Path := RemoveBackslashUnlessRoot(Path);
   Data := ChangeFileExt(Uninstaller, '.dat');
@@ -384,6 +401,7 @@ end;
 
 procedure InitializeWizard;
 begin
+  if not WizardSilent then PinSetup(WizardForm.Handle, True);
   Installed := RegKeyExists(HKLM64, UninstallKey);
   if not Installed then Exit;
   if not ReadInstallation(ExistingDir, ExistingVersion) then
@@ -464,9 +482,14 @@ var
 begin
   Result := False;
   if WizardSilent or not StillInstalled then Exit;
-  // Der reguläre Windows-Assistent fragt selbst nach Bestätigung.
-  if not Exec(Uninstaller, '', ExpandConstant('{tmp}'), SW_SHOWNORMAL,
-      ewWaitUntilTerminated, ExitCode) then Exit;
+  // Die Deinstallation hat ein eigenes Fenster mit einer Bestätigungsfrage.
+  PinSetup(WizardForm.Handle, False);
+  try
+    if not Exec(Uninstaller, '', ExpandConstant('{tmp}'), SW_SHOWNORMAL,
+        ewWaitUntilTerminated, ExitCode) then Exit;
+  finally
+    PinSetup(WizardForm.Handle, True);
+  end;
   if ExitCode <> 0 then Exit;
   // Die temporäre Kopie entfernt sich und die Originaldatei zuletzt.
   for I := 1 to 50 do begin

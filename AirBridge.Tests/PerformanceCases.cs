@@ -23,6 +23,8 @@ public static class PerformanceCases
             "Prozessauswahl");
         FocusChanges();
         FocusRecovery();
+        StopWhileSaving();
+        RecoverAfterClockChange();
         BatchRecovery();
         RecoveryFailures();
         IdleWithoutPlan();
@@ -167,6 +169,53 @@ public static class PerformanceCases
             invalid.Refresh();
             Require(invalid.RestorePending && invalid.HadErrors && fake.Edits == 0, "Ungültiges Journal");
         }
+    }
+
+    private static void StopWhileSaving()
+    {
+        // Stopp vor dem ersten Eingriff oder während einer der drei Sicherungen.
+        for (int stopAt = 0; stopAt <= 3; stopAt++)
+        {
+            var fake = new FakeSystem();
+            using var tuning = new Tuning(fake);
+            bool stop = stopAt == 0;
+            fake.AfterSave = () =>
+            {
+                if (fake.SavesAfterEdits.Count != stopAt) return;
+                stop = true;
+                if (stopAt == 2) fake.Running[10] = fake.Running[10] with { Priority = Up };
+            };
+            tuning.Refresh(() => stop);
+            tuning.Refresh();
+            Require(tuning.Finished && !tuning.RestorePending && !tuning.HadErrors &&
+                    fake.Active == Original && fake.Log == null && fake.Edits == Math.Max(0, stopAt - 1) * 2 &&
+                    fake.Running[10].Priority == (stopAt == 2 ? Up : Normal) && fake.Running[20].Priority == Normal,
+                $"Stopp bei Sicherung {stopAt} darf eine fremde Änderung nicht übernehmen");
+        }
+
+        var lost = new FakeSystem();
+        using var session = new Tuning(lost);
+        session.Refresh();
+        session.Refresh(() => throw new IOException());
+        Require(session.Finished && session.HadErrors && !session.RestorePending &&
+                lost.Active == Original && lost.Log == null && lost.Running[10].Priority == Normal,
+            "Fehler der Besitzerprüfung löst ebenfalls die Rücknahme aus");
+    }
+
+    private static void RecoverAfterClockChange()
+    {
+        var fake = new FakeSystem();
+        long later = DateTime.UtcNow.AddMinutes(10).ToFileTimeUtc();
+        fake.Running[10] = fake.Running[10] with { Born = later };
+        fake.Running[20] = fake.Running[20] with { Born = later };
+        new Tuning(fake).Refresh();
+        fake.Running[20] = fake.Running[20] with { Born = later + 1 };
+        using var recovery = new Tuning(fake);
+        recovery.RestoreStale();
+        Require(!recovery.RestorePending && !recovery.HadErrors && fake.Log == null && fake.Active == Original &&
+                fake.Running[10].Priority == Normal && fake.Running[20].Priority == Down &&
+                !Tuning.Valid(new(1, null, [new(10, long.MaxValue, Normal, Up)])),
+            "Nach einer Uhrkorrektur den Plan und nur dieselben Prozessinstanzen wiederherstellen");
     }
 
     private static void BatchRecovery()
@@ -383,6 +432,86 @@ public static class PerformanceCases
         }
     }
 
+    internal static void FocusPriorityOverrides()
+    {
+        // Erst prüfen, dann beim Schreiben prüfen, zuletzt die Rücknahme nachlesen.
+        foreach (var pid in new[] { 10, 20 })
+        foreach (var (changeAt, manual) in new[] { (2, Normal), (3, ProcessPriorityClass.High), (3, pid == 10 ? Up : Down) })
+        {
+            var fake = new FakeSystem { Active = Ultimate };
+            using var tuning = new Tuning(fake);
+            tuning.Refresh();
+            fake.FocusGame(false);
+            int reads = 0;
+            fake.BeforeRead = id =>
+            {
+                if (id == pid && ++reads == changeAt)
+                    fake.Running[pid] = fake.Running[pid] with { Priority = manual };
+            };
+            tuning.Refresh();
+            fake.BeforeRead = null;
+            Require(fake.Log == null && !tuning.HadErrors && fake.Running[pid].Priority == manual,
+                "Fremde Prioritätswahl darf die Rücknahme der anderen Instanz nicht blockieren");
+
+            // Auch manuell erneut gewählte Zielwerte gehören nicht mehr der App.
+            fake.Running[pid] = fake.Running[pid] with { Priority = Normal };
+            fake.FocusGame(true);
+            tuning.Refresh();
+            int other = pid == 10 ? 20 : 10;
+            Require(fake.Running[pid].Priority == Normal && fake.Log?.Processes is [{ Pid: var tracked }] &&
+                    tracked == other && fake.Running[other].Priority == fake.Running[other].Target,
+                $"Manuelle Wahl bleibt beim erneuten Fokus erhalten (PID {pid}, Lesung {changeAt})");
+            fake.Running[pid] = fake.Running[pid] with { Born = 5000 };
+            tuning.Refresh();
+            Require(fake.Running[pid].Priority == fake.Running[pid].Target,
+                "Die manuelle Wahl gilt ausschließlich für die bisherige Instanz");
+            tuning.Dispose();
+            Require(fake.Log == null && fake.Running[pid].Priority == Normal && fake.Running[other].Priority == Normal,
+                "Stopp nach Prozesswechsel stellt die eigenen Werte wieder her");
+        }
+
+        var ending = new FakeSystem { Active = Ultimate };
+        var closing = new Tuning(ending);
+        closing.Refresh();
+        int checks = 0;
+        ending.BeforeRead = id => { if (id == 10) checks++; };
+        closing.Dispose();
+        Require(checks == 2 && !closing.RestorePending && ending.Log == null &&
+                ending.Running[10].Priority == Normal, "Keine doppelte Kontrolle nach bestätigter Rücknahme beim Stopp");
+
+        var lostAccess = new FakeSystem { Active = Ultimate };
+        using (var afterWrite = new Tuning(lostAccess))
+        {
+            afterWrite.Refresh();
+            lostAccess.FocusGame(false);
+            int calls = 0;
+            lostAccess.BeforeRead = pid =>
+            {
+                if (pid == 10 && ++calls == 3) throw new IOException();
+            };
+            afterWrite.Refresh();
+            Require(afterWrite.HadErrors && !afterWrite.RestorePending && lostAccess.Log == null &&
+                    lostAccess.Running[10].Priority == Normal,
+                "Später Lesefehler öffnet eine bereits bestätigte Rücknahme nicht wieder");
+        }
+
+        var retry = new FakeSystem { Active = Ultimate };
+        using var session = new Tuning(retry);
+        session.Refresh();
+        retry.FocusGame(false);
+        retry.IgnorePriorityRestore = true;
+        session.Refresh();
+        Require(session.HadErrors && retry.Log is { Processes.Length: 2 },
+            "Abgelehnte Rücknahme mit unveränderten Werten bleibt offen");
+        retry.IgnorePriorityRestore = false;
+        session.Refresh();
+        Require(!session.RestorePending && retry.Log == null, "Ausstehende Rücknahme nachholen");
+        retry.FocusGame(true);
+        session.Refresh();
+        Require(session.BoostedCount == 1 && session.LoweredCount == 1,
+            "Fehlgeschlagener Schreibversuch allein ist keine manuelle Wahl");
+    }
+
     private static void FocusRecovery()
     {
         var fake = new FakeSystem { Active = Ultimate };
@@ -425,7 +554,7 @@ public static class PerformanceCases
         internal bool NoUltimate, FailActiveRead, IgnorePlanWrite;
         internal readonly List<int> SavesAfterEdits = [];
         internal Tuning.Journal? Log;
-        internal bool FailSave, FailRestore, PlanRenamed, LoseFocusBeforeWrite;
+        internal bool FailSave, FailRestore, PlanRenamed, LoseFocusBeforeWrite, IgnorePriorityRestore;
         internal int? UnreadablePid;
         internal Action<int>? BeforeRead { get; set; }
         internal Action? AfterSave { get; set; }
@@ -467,6 +596,7 @@ public static class PerformanceCases
         public bool SetPriority(Tuning.Change c, bool restore)
         {
             if (Log == null || !Log.Processes.Contains(c) || FailRestore) throw new IOException();
+            if (restore && IgnorePriorityRestore) return false;
             if (!restore && LoseFocusBeforeWrite)
             {
                 LoseFocusBeforeWrite = false;

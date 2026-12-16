@@ -26,12 +26,15 @@ public sealed class PerformanceTuning : IDisposable
         void SetPlan(Guid id);
         IEnumerable<int> Candidates();
         Candidate? Read(int pid, bool forRestore);
+        // true erst nach dem Rücklesen des gewünschten Werts am selben Prozesshandle.
         bool SetPriority(Change change, bool restore);
         Journal? Load();
         void Save(Journal? journal);
     }
 
     private const int Limit = 64;
+    // Nach einer Uhrkorrektur kann der echte Prozessstart vorübergehend in der Zukunft liegen.
+    private static readonly long LastFileTime = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc).ToFileTimeUtc();
     private readonly ISystem _system;
     private readonly Dictionary<int, Change> _changes = [];
     private readonly HashSet<(int Pid, long Born)> _superseded = [];
@@ -83,7 +86,7 @@ public sealed class PerformanceTuning : IDisposable
         j.Version == 1 && j.Processes is { Length: <= Limit } &&
         (j.Power is not { } p || (p.Before != Guid.Empty && p.After != Guid.Empty && p.Before != p.After)) &&
         j.Processes.All(c => c is not null && c.Pid > 0 && c.Born > 0 &&
-            c.Born <= DateTime.UtcNow.ToFileTimeUtc() &&
+            c.Born <= LastFileTime &&
             c.Before == ProcessPriorityClass.Normal &&
             c.After is ProcessPriorityClass.AboveNormal or ProcessPriorityClass.BelowNormal) &&
         j.Processes.Select(c => c.Pid).Distinct().Count() == j.Processes.Length;
@@ -99,24 +102,37 @@ public sealed class PerformanceTuning : IDisposable
         catch { _unsaved = HadErrors = true; return false; }
     }
 
-    public void Refresh()
+    public void Refresh() => Refresh(null);
+
+    public void Refresh(Func<bool>? stopRequested)
     {
         if (!_initialized) RestoreStale();
         if (Finished) return;
-        try { ApplyChanges(); }
+        try
+        {
+            if (!CheckStop(stopRequested)) ApplyChanges(stopRequested);
+        }
         finally
         {
-            // Ein späterer Schreibfehler darf den Leistungsplan auch beim
-            // Wechsel auf Akku nicht festhalten. Sofort zurücknehmen.
-            if (_unsaved) Dispose();
+            if (Finished || _unsaved) Dispose();
         }
     }
 
-    private void ApplyChanges()
+    // Auch während einer langsamen Journalsicherung kann die App beendet werden.
+    // Eine fehlgeschlagene Besitzerprüfung erlaubt keine neuen Änderungen.
+    private bool CheckStop(Func<bool>? stopRequested)
     {
-        try { CheckPlan(); }
+        try { if (stopRequested?.Invoke() != true) return false; }
+        catch { HadErrors = true; }
+        Finished = true;
+        return true;
+    }
+
+    private void ApplyChanges(Func<bool>? stopRequested)
+    {
+        try { CheckPlan(stopRequested); }
         catch { HadErrors = true; UltimateActive = false; PlanReason = PowerPlanReason.Failed; }
-        if (_unsaved) return;
+        if (Finished || _unsaved) return;
         try
         {
             // Laufende Änderungen prüfen, auch wenn ein Spiel den Fokus verloren hat.
@@ -130,9 +146,17 @@ public sealed class PerformanceTuning : IDisposable
                 {
                     if (_system.Read(pid, false) is not { Priority: ProcessPriorityClass.Normal, Eligible: true } c ||
                         _superseded.Contains((pid, c.Born))) continue;
+                    if (CheckStop(stopRequested)) return;
                     var item = new Change(pid, c.Born, c.Priority, c.Target);
                     _changes.Add(pid, item);
                     if (!Persist()) { _changes.Remove(pid); break; }
+                    if (CheckStop(stopRequested))
+                    {
+                        // Nur vorgemerkt. Einen zwischenzeitlich fremd gewählten Wert nie zurücksetzen.
+                        _changes.Remove(pid);
+                        _unsaved = true;
+                        return;
+                    }
                     // Die Prozessinstanz und Priorität direkt vor dem Schreiben erneut prüfen.
                     if (!_system.SetPriority(item, restore: false))
                     {
@@ -156,7 +180,7 @@ public sealed class PerformanceTuning : IDisposable
         catch { HadErrors = true; }
     }
 
-    private void CheckPlan()
+    private void CheckPlan(Func<bool>? stopRequested)
     {
         // Ohne gewählten Plan und ohne offene Rücknahme gibt es bis zum
         // nächsten Einschalten keine weitere Entscheidung zum Energieplan.
@@ -184,7 +208,7 @@ public sealed class PerformanceTuning : IDisposable
             }
             if (target != active)
             {
-                if (ChangePlanOnce(active, target) is not Guid observed) return;
+                if (CheckStop(stopRequested) || ChangePlanOnce(active, target, stopRequested) is not Guid observed) return;
                 active = observed;
             }
         }
@@ -198,13 +222,14 @@ public sealed class PerformanceTuning : IDisposable
         ForgetPlan();
     }
 
-    private Guid? ChangePlanOnce(Guid before, Guid target)
+    private Guid? ChangePlanOnce(Guid before, Guid target, Func<bool>? stopRequested)
     {
         _plan = new(before, target);
         if (!Persist()) { _plan = null; PlanReason = PowerPlanReason.Failed; return null; }
         bool submitted = false;
         try
         {
+            if (CheckStop(stopRequested)) return null;
             if (!_system.OnAc)
             {
                 _selected = null;
@@ -213,6 +238,7 @@ public sealed class PerformanceTuning : IDisposable
             }
             var current = _system.Active;
             if (current != before) return current;
+            if (CheckStop(stopRequested)) return null;
             submitted = true;
             _system.SetPlan(target);
             current = _system.Active;
@@ -264,10 +290,7 @@ public sealed class PerformanceTuning : IDisposable
                 // Den Fokuswechsel bei Spielen und Web-Oberflächen beachten.
                 // Der nächste passende Fokus darf sie wieder berücksichtigen.
                 if (!restore && current.Eligible) return;
-                _system.SetPriority(item, restore: true);
-                var after = _system.Read(item.Pid, true);
-                if (after?.Born == item.Born && after.Priority == item.After)
-                { HadErrors = true; return; }
+                if (!ReleasePriority(item, stopping: restore)) { HadErrors = true; return; }
             }
             else if (!restore && current?.Born == item.Born)
                 _superseded.Add((item.Pid, item.Born));
@@ -278,6 +301,27 @@ public sealed class PerformanceTuning : IDisposable
             else Persist();
         }
         catch { HadErrors = true; }
+    }
+
+    private bool ReleasePriority(Change item, bool stopping)
+    {
+        bool restored = _system.SetPriority(item, restore: true);
+        // Beim Beenden genügt die Bestätigung am ursprünglichen Prozesshandle.
+        if (stopping && restored) return true;
+        Candidate? after;
+        try { after = _system.Read(item.Pid, true); }
+        catch when (restored)
+        {
+            // Ein späterer Lesefehler macht eine bestätigte Rücknahme nicht wieder offen.
+            HadErrors = true;
+            return true;
+        }
+        if (after?.Born != item.Born) return true;
+        if (!restored && after.Priority == item.After) return false;
+        // Auch der frühere Zielwert kann nach der Rücknahme erneut von außen gewählt werden.
+        if (!stopping && (!restored || after.Priority != item.Before))
+            _superseded.Add((item.Pid, item.Born));
+        return true;
     }
 
     private void RestorePower()

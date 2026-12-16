@@ -4,7 +4,7 @@
 
 ## Deutsch
 
-Das [Windows-Setup 0.5.20](../README.md#installation) enthält den Installationshelfer. Der Realtek-Treiber wird separat benötigt. Das Setup selbst wechselt keinen Treiber.
+Das [Windows-Setup 0.5.24](../README.md#installation) enthält den Installationshelfer. Der Realtek-Treiber wird separat benötigt. Das Setup selbst wechselt keinen Treiber.
 
 ### Treiber aus der App installieren
 
@@ -41,7 +41,7 @@ Für eine vorhandene lokale Kopie kannst du auch den Geräte-Manager verwenden.
 
 ## English
 
-The [Windows installer 0.5.20](../README.en.md#installation) includes the driver installation helper. The Realtek driver is supplied separately. Setup itself leaves the Windows driver unchanged.
+The [Windows installer 0.5.24](../README.en.md#installation) includes the driver installation helper. The Realtek driver is supplied separately. Setup itself leaves the Windows driver unchanged.
 
 ### Install the driver from the app
 

@@ -249,9 +249,11 @@ public partial class MainWindow : Window
         _initialized = true;
         if (HasPerformanceJournal())
         {
+            int cycle = _wakeCycle;
             _guardTask = RunGuardAsync(restoreOnly: true);
             await _guardTask;
-            if (_closeRequested || _allowClose) return;
+            // Nach Standby übernimmt bereits die Prüfung beim Aufwachen.
+            if (cycle != _wakeCycle || _closeRequested || _allowClose) return;
         }
         await RunAsync(_bridge.DiagnoseAsync, T("Geräte werden geprüft …", "Checking devices …"));
     }
@@ -459,7 +461,9 @@ public partial class MainWindow : Window
 
     private async void PendingTimer_Tick(object? sender, EventArgs e) => await PollAsync();
 
-    internal async Task PollAsync()
+    internal Task PollAsync() => PollAsync(Environment.TickCount64);
+
+    internal async Task PollAsync(long now)
     {
         if (_allowClose || _suspended || _checkAfterResume) return;
         if (_busy || _checkingSender)
@@ -470,7 +474,7 @@ public partial class MainWindow : Window
         if (_lastStatus is { MonitorActive: true } previous)
         {
             if (_closeRequested || _stopQueued || _stopping) return;
-            if (Environment.TickCount64 < _nextInternetCheck)
+            if (now < _nextInternetCheck)
             {
                 if (!previous.WifiActive) return;
                 int cycle = _wakeCycle;
@@ -491,10 +495,10 @@ public partial class MainWindow : Window
                     UpdateTrafficDisplay(readLatest: true);
                     return;
                 }
-                await RunAsync(ConfirmSenderAsync, string.Empty, announceProgress: false);
+                await RunAsync(() => ConfirmSenderAsync(null), string.Empty, announceProgress: false);
                 return;
             }
-            await RunAsync(_bridge.CheckActiveSessionAsync, string.Empty, announceProgress: false);
+            await RunAsync(ScheduledCheckAsync, string.Empty, announceProgress: false);
             return;
         }
         await RunAsync(_bridge.DiagnoseAsync, string.Empty, announceProgress: false);
@@ -504,13 +508,27 @@ public partial class MainWindow : Window
             await RunAsync(_bridge.StopAsync, T("Vorgemerkter Stopp wird ausgeführt …", "Stopping Air Bridge as requested …"));
     }
 
-    private async Task<BridgeStatus> ConfirmSenderAsync()
+    private async Task<BridgeStatus> ScheduledCheckAsync()
+    {
+        int cycle = _wakeCycle;
+        var result = await _bridge.CheckActiveSessionAsync();
+        // Nur beim ersten Aussetzer einer zuvor bestätigten Sitzung. Der
+        // Schnelltest hat seine Gegenprüfung bereits in ConfirmSenderAsync.
+        if (cycle != _wakeCycle || !ActiveSession ||
+            result is not { State: "Sender geändert", CanStop: true, MonitorActive: true, WifiActive: false })
+            return result;
+        return await ConfirmSenderAsync(result);
+    }
+
+    private async Task<BridgeStatus> ConfirmSenderAsync(BridgeStatus? failedCheck)
     {
         _confirmingSender = true;
         try
         {
             InvalidateRadio(afterSleep: false);
-            return await _bridge.CheckActiveSessionAsync();
+            return failedCheck == null
+                ? await _bridge.CheckActiveSessionAsync()
+                : await _bridge.RecheckSenderAsync() ?? failedCheck;
         }
         finally { _confirmingSender = false; }
     }
@@ -562,7 +580,8 @@ public partial class MainWindow : Window
         // zeigen wir erst bei bestätigtem eigenem Hotspot oder Startbereitschaft.
         var unresolved = IsPendingState(status.State) || NeedsManualHotspotCheck(status.State) ||
             status.State is "Stop prüfen" or "Stopfehler" or "Zustand prüfen" or "Diagnosefehler"
-                or "Verbindung beendet" or "Adapter geändert" or "Internet geändert" or "Sender geändert";
+                or "Verbindung beendet" or "Adapter geändert" or "Internet geändert" or "Sender geändert"
+                or "Internet prüfen";
         StatusDot.Fill = unresolved ? Brush("#E5BD79")
             : status.CanStop ? Brush("#24D3B0")
             : status.CanStart ? Brush("#8EE2C9") : Brush("#E5BD79");
@@ -649,7 +668,7 @@ public partial class MainWindow : Window
 
         // Ein laufender Start kann nach einem Timeout noch erfolgreich werden.
         // Das Fenster bleibt deshalb bis zum bestätigten Stop geöffnet.
-        if (!_closeRequested && !_busy && _guardTask.IsCompleted &&
+        if (!_closeRequested && !_busy && !_suspended && !_checkAfterResume && _guardTask.IsCompleted &&
             (IsVisible || !NeedsManualHotspotCheck(_lastStatus?.State)) &&
             _lastStatus?.CanStop != true && !IsPendingState(_lastStatus?.State))
         {
@@ -670,7 +689,8 @@ public partial class MainWindow : Window
 
     private async Task ContinueCloseAsync()
     {
-        if (_allowClose || _closing || _busy || !_closeRequested) return;
+        if (_allowClose || _closing || _busy || !_closeRequested || _suspended || _checkAfterResume) return;
+        int cycle = _wakeCycle;
         _closing = true;
         try
         {
@@ -681,6 +701,7 @@ public partial class MainWindow : Window
             {
                 _closeStopIssued = true;
                 await RunAsync(_bridge.StopAsync, T("Air Bridge wird vor dem Schließen gestoppt …", "Stopping Air Bridge before closing …"));
+                if (cycle != _wakeCycle) return;
             }
 
             if (_lastStatus?.CanStop == true || IsPendingState(_lastStatus?.State))
@@ -706,6 +727,7 @@ public partial class MainWindow : Window
             // Der unabhängige Wächter kann nach dem Schließen fertig werden.
             // Das Journal bleibt bei ausstehender Rücknahme für den nächsten Start.
             await WaitForRecoveryAsync(_guardTask, TimeSpan.FromSeconds(6));
+            if (cycle != _wakeCycle || _suspended || _checkAfterResume || _busy) return;
             _pendingTimer.Stop();
             _allowClose = true;
             Close();
@@ -714,6 +736,9 @@ public partial class MainWindow : Window
         {
             _closing = false;
             if (!_allowClose) UpdateControls();
+            // Die neue Diagnose kann schon während der Rücknahme fertig geworden sein.
+            if (cycle != _wakeCycle && !_suspended && !_busy && !_checkAfterResume && !_allowClose && _closeRequested)
+                await ContinueCloseAsync();
         }
     }
 

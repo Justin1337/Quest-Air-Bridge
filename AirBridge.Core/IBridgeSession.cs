@@ -8,6 +8,8 @@ public interface IBridgeSession
     Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel = default);
     Task<BridgeStatus> StopAsync();
     Task<BridgeStatus> CheckActiveSessionAsync();
+    // Nach einer einzelnen fehlenden Senderbestätigung nur lokal gegenprüfen.
+    Task<BridgeStatus?> RecheckSenderAsync() => Task.FromResult<BridgeStatus?>(null);
     void CancelActiveCheck();
     void InterruptForSleep();
     // Null bedeutet, dass eine andere Prüfung die Sitzung gerade liest.

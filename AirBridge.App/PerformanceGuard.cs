@@ -98,11 +98,14 @@ internal static class PerformanceGuard
                     {
                         using var output = Console.OpenStandardOutput();
                         var closed = Task.Run(() => WaitForStop(input));
+                        // Nur WaitForStop liest die Pipe. Auch während einer Sicherung
+                        // kann der Benutzer ausschalten oder die App beendet werden.
+                        Func<bool> stopRequested = () => closed.IsCompleted || owner.HasExited;
                         Snapshot? reported = null;
-                        while (!owner.HasExited && !closed.Wait(20))
+                        while (!closed.Wait(20))
                         {
-                            tuning.Refresh();
-                            if (tuning.Finished) break;
+                            tuning.Refresh(stopRequested);
+                            if (tuning.Finished || closed.IsCompleted) break;
                             // Unveränderte Werte erfordern weder IPC noch eine neue WPF-Anzeige.
                             var current = new Snapshot(tuning.BoostedCount, tuning.LoweredCount,
                                 tuning.UltimateActive, tuning.HadErrors, tuning.PlanReason);

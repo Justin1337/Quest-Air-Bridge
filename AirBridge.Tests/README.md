@@ -34,7 +34,7 @@ Der Modus `--benchmark` liest die Zähler und den Anzeigenamen einer aktiven WLA
 
 Der optionale Modus `--process-benchmark` vergleicht die bisherige Prozessauswahl mit der Vorauswahl über die Windows-Prozessliste in 31 abwechselnden Durchläufen je Variante. Die Messung liest den Zustand der infrage kommenden Prozesse. Sie ändert keine Prioritäten und gibt nur Zeit- und Speicherwerte aus.
 
-Für den Wächtertest mit demselben Windows-Subsystem wie die Desktop-App den Testläufer gesondert als `WinExe` bauen. Die neun Fälle simulieren alle Änderungen am System. Der Prozess meldet das Ergebnis über seinen Exitcode.
+Für den Wächtertest mit demselben Windows-Subsystem wie die Desktop-App den Testläufer gesondert als `WinExe` bauen. Die zehn Fälle simulieren alle Änderungen am System. Ein Fall beendet den Test-Elternprozess zwischen dem Sichern der bisherigen Priorität und dem ersten Schreibzugriff. Der Prozess meldet das Ergebnis über seinen Exitcode.
 
 ```powershell
 dotnet build .\AirBridge.Tests -c Release -p:GuardWindowTest=true -o .\AirBridge.Tests\bin\GuardWinExe
@@ -64,7 +64,7 @@ Die zusätzliche Zeitstempelsimulation in `--benchmark` spielt acht Stunden in 1
 - **ICS-Helfer** prüft den einmaligen Prüfwert, Antwortlänge, Status und Prozess-ID. Ein Testprozess sendet über eine lokale Windows-Pipe und beendet sich sofort. Die Antwort muss danach noch dem richtigen Prozess zugeordnet werden können.
 - **Hardwaretest** liest die präsente PnP-Instanz, den Gerätestart und die Zuordnung von `NetCfgInstanceId` zu genau einer WLAN-Schnittstelle.
 
-Die [Testergebnisse](RESULTS.md) beschreiben die automatischen Prüfungen. Funkfrequenz, Windows-Berechtigungen, Quest-Verbindung und Wiederherstellung müssen zusätzlich am Gerät geprüft werden.
+Prüfe Funkfrequenz, Windows-Berechtigungen, die Quest-Verbindung und die Wiederherstellung zusätzlich am Gerät.
 
 ## Oberfläche prüfen
 

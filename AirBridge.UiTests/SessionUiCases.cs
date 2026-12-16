@@ -96,9 +96,14 @@ internal static class SessionUiCases
         await CloseDuringStartAsync(lateSuccess: false);
         await CloseDuringStartAsync(lateSuccess: true);
         await RecheckAfterSignalLossAsync();
+        await CheckResolvedSignalLossAsync();
         await CheckLatestRateAsync();
         await CheckTrafficAgeAsync();
-        foreach (var outcome in Enum.GetValues<RecheckOutcome>()) await RecheckWithGuardAsync(outcome);
+        foreach (var outcome in Enum.GetValues<RecheckOutcome>())
+        {
+            await RecheckWithGuardAsync(outcome, scheduled: false);
+            await RecheckWithGuardAsync(outcome, scheduled: true);
+        }
         await SleepDuringSenderCheckAsync();
         await IgnoreOldSenderAfterWakeAsync();
         await SleepDuringOperationAsync(starting: false);
@@ -345,10 +350,54 @@ internal static class SessionUiCases
 
     private enum RecheckOutcome { Recovered, Lost, Failed, Stop, Sleep, SwitchOff, Close }
 
-    private static async Task RecheckWithGuardAsync(RecheckOutcome outcome)
+    private static async Task CheckResolvedSignalLossAsync()
+    {
+        foreach (var (state, english, owned) in new[]
+                 {
+                     ("Aus", "Off", false), ("Verbindung beendet", "Disconnected", false),
+                     ("Internet prüfen", "Check internet connection", true)
+                 })
+        {
+            var session = new FakeSession
+            {
+                FullCheck = Task.FromResult(Active with { State = "Sender geändert", WifiActive = false }),
+                LocalCheck = () => Task.FromResult<BridgeStatus?>(Ready with
+                {
+                    State = state, Internet = "–", CanStart = !owned, CanStop = owned, MonitorActive = owned
+                })
+            };
+            var window = OpenActiveQr(session);
+            await window.PollAsync(long.MaxValue);
+            CheckUnconfirmed(window, "Ohne bestätigten Sender bleibt der QR-Code verborgen");
+            Check(window.StopButton.IsEnabled == owned && window.StateText.Text == state &&
+                  (!owned || window.StatusDot.Fill.ToString() == "#FFE5BD79") &&
+                  window.InternetText.Text == "–" && window.TrayStatusText() == state,
+                "Der aktuelle Befund ersetzt Senderwarnung und alten Internetstatus");
+            window.SetLanguage(true);
+            Check(window.TrayStatusText() == english && session.LocalChecks == 1 && session.FullChecks == 1 &&
+                  session.Stops == 0 && session.Starts == 1, "Kein doppelter Stopp nach lokaler Gegenprüfung");
+            if (owned)
+            {
+                session.Stopping.SetResult(Ready);
+                Click(window.StopButton);
+            }
+            window.Close();
+        }
+    }
+
+    private static async Task RecheckWithGuardAsync(RecheckOutcome outcome, bool scheduled)
     {
         var fullCheck = Pending();
         var session = new FakeSession { Sender = Task.FromResult<bool?>(false), FullCheck = fullCheck.Task };
+        if (scheduled)
+        {
+            session.FullCheck = Task.FromResult(Active with { State = "Sender geändert", WifiActive = false });
+            session.LocalCheck = async () =>
+            {
+                var result = await fullCheck.Task;
+                return result.WifiActive ? result : null;
+            };
+        }
         var window = OpenActiveQr(session);
         var done = new TaskCompletionSource<PerformanceGuard.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken guard = default;
@@ -361,7 +410,7 @@ internal static class SessionUiCases
             return done.Task;
         };
         window.RunQuickAction(TrayMenu.Action.Performance);
-        var poll = window.PollAsync();
+        var poll = scheduled ? window.PollAsync(long.MaxValue) : window.PollAsync();
         window.SetLanguage(true);
         CheckUnconfirmed(window, "Während der Gegenprüfung bleiben die Sitzungsdaten verborgen");
         Check(!poll.IsCompleted && calls == 1 && !guard.IsCancellationRequested &&
@@ -401,8 +450,9 @@ internal static class SessionUiCases
         await poll;
         bool recovered = outcome == RecheckOutcome.Recovered;
         Check(session.FullChecks == 1 && session.Starts == 1 && calls == 1 &&
+              session.SenderChecks == (scheduled ? 0 : 1) && session.LocalChecks == (scheduled ? 1 : 0) &&
               guard.IsCancellationRequested == !recovered && window.PerformanceSwitch.IsChecked == recovered,
-            $"Wächter nach Gegenprüfung {outcome}");
+            $"Wächter nach Gegenprüfung {outcome}, reguläre Vollprüfung {scheduled}");
         if (outcome is RecheckOutcome.Recovered or RecheckOutcome.SwitchOff)
             Check(window.WifiWaves.Stroke.ToString() == "#FF59E6C6" && window.QrButton.IsEnabled &&
                   window.QrImage.Source == null, "Bestätigung ohne erneutes Öffnen des QR-Codes");
@@ -413,12 +463,19 @@ internal static class SessionUiCases
             RecheckOutcome.Recovered or RecheckOutcome.SwitchOff => "Air Bridge active · 2 devices",
             RecheckOutcome.Close => "Exiting …",
             RecheckOutcome.Failed => "Operation failed",
+            RecheckOutcome.Lost when scheduled => "Transmitter changed",
             _ => "Ready to start"
         };
         Check(menu.Status.Text == expected && menu.Performance.IsChecked == recovered &&
               (menu.RadioIndicator.Fill == System.Windows.Media.Brushes.Turquoise) == window.QrButton.IsEnabled,
             "Kurzmenü und Hauptfenster stimmen nach der Gegenprüfung überein");
         menu.Finish();
+        if (scheduled && outcome == RecheckOutcome.Lost)
+        {
+            await window.PollAsync(long.MaxValue);
+            Check(session.FullChecks == 2 && session.LocalChecks == 1 && guard.IsCancellationRequested,
+                "Keine Kette lokaler Wiederholungen nach bestätigtem Ausfall");
+        }
         Check(session.Stops == (outcome is RecheckOutcome.Stop or RecheckOutcome.Close ? 1 : 0),
             "Nur der angeforderte Stopp läuft");
         if (outcome == RecheckOutcome.Close)
@@ -631,6 +688,8 @@ internal static class SessionUiCases
         internal Task<BridgeStatus> Diagnosis = Task.FromResult(Ready);
         internal Task<bool?> Sender = Task.FromResult<bool?>(null);
         internal Task<BridgeStatus> FullCheck = Task.FromResult(Active);
+        internal Func<Task<BridgeStatus?>>? LocalCheck;
+        internal int LocalChecks;
         internal readonly TaskCompletionSource<BridgeStatus> Stopping = Pending();
 
         public Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel)
@@ -646,6 +705,11 @@ internal static class SessionUiCases
         public void InterruptForSleep() => Interruptions++;
         public Task<bool?> HasActiveSenderAsync() { SenderChecks++; return Sender; }
         public Task<BridgeStatus> CheckActiveSessionAsync() { FullChecks++; return FullCheck; }
+        public Task<BridgeStatus?> RecheckSenderAsync()
+        {
+            LocalChecks++;
+            return LocalCheck?.Invoke() ?? Task.FromResult<BridgeStatus?>(null);
+        }
         public string? ReadTraffic() { TrafficReads++; return TrafficExpired ? null : Traffic; }
         public TrafficHistory? ReadHistory() { HistoryReads++; return TrafficExpired ? null : History; }
         public Task<IReadOnlyList<DiagnosticRow>> TroubleshootAsync(bool english, CancellationToken token) =>

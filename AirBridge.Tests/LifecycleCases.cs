@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.NetworkInformation;
 using AirBridge.Core;
 using Windows.Networking.NetworkOperators;
+using SenderCheck = AirBridge.Core.BridgeController.SenderCheck;
 
 public static class LifecycleCases
 {
@@ -34,9 +35,40 @@ public static class LifecycleCases
 
         CheckSenderTraffic(sender, active, inactive, noIpv4, other);
         CheckSenderReadsAsync().GetAwaiter().GetResult();
+        CheckSenderRecheckAsync().GetAwaiter().GetResult();
         CheckReadOnlyWaitAsync().GetAwaiter().GetResult();
         CheckLateCompletionAsync().GetAwaiter().GetResult();
         CheckInternetFailuresAsync().GetAwaiter().GetResult();
+    }
+
+    private static async Task CheckSenderRecheckAsync()
+    {
+        static SenderCheck Check(TetheringOperationalState state, bool? sameDevice, uint? route) =>
+            BridgeController.EvaluateSenderCheck(state, sameDevice, 5, route);
+        const TetheringOperationalState on = TetheringOperationalState.On;
+        if (Check(TetheringOperationalState.Off, true, 5) != SenderCheck.Off ||
+            Check(TetheringOperationalState.Off, false, 6) != SenderCheck.Off ||
+            Check(TetheringOperationalState.Off, null, null) != SenderCheck.Off)
+            throw new InvalidOperationException("Bestätigtes Aus muss den älteren Senderbefund ersetzen.");
+        if (Check(on, false, 5) != SenderCheck.AdapterChanged ||
+            Check(on, true, 6) != SenderCheck.RouteChanged ||
+            Check(on, true, 5) != SenderCheck.Measure)
+            throw new InvalidOperationException("Nur bei unveränderter Route und DWA-F18 darf der Sender erneut bestätigt werden.");
+        if (Check(TetheringOperationalState.InTransition, false, 6) != SenderCheck.Unclear ||
+            Check(on, null, 5) != SenderCheck.Unclear || Check(on, true, null) != SenderCheck.Unclear ||
+            Check(on, true, 0) != SenderCheck.Unclear)
+            throw new InvalidOperationException("Ein unklarer Gegencheck darf weder stoppen noch den Sender bestätigen.");
+
+        var bridge = new BridgeController();
+        var first = bridge.RecheckSenderAsync();
+        var concurrent = bridge.RecheckSenderAsync();
+        bridge.CancelActiveCheck();
+        if (!concurrent.IsCompletedSuccessfully || await concurrent != null || await first != null)
+            throw new InvalidOperationException("Gleichzeitige oder abgebrochene Gegenprüfung hat einen Sender bestätigt.");
+        var afterStop = bridge.RecheckSenderAsync();
+        bridge.InterruptForSleep();
+        if (await afterStop != null || await bridge.RecheckSenderAsync() != null)
+            throw new InvalidOperationException("Ohne eigene Sitzung darf keine Bestätigung entstehen.");
     }
 
     private static void CheckSenderTraffic(Guid sender, TestAdapter active, TestAdapter inactive,

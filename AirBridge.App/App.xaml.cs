@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using System.Windows;
 
 namespace AirBridge.App;
@@ -11,6 +12,19 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Bei einem bereits erhöhten Setup kann Windows den ursprünglichen
+        // Benutzerkontext nicht wiederherstellen. Dann keine Sitzung öffnen.
+        if (e.Args is ["--after-setup"])
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            {
+                MessageBox.Show("Bitte öffne Quest Air Bridge über das Startmenü.\n" +
+                    "Please open Quest Air Bridge from the Start menu.", "Quest Air Bridge");
+                Shutdown();
+                return;
+            }
+        }
         // Der Wächter verwendet dieselbe EXE, aber weder Fenster noch WLAN-API.
         if (e.Args is ["--session-guard", var pid, var birth] &&
             int.TryParse(pid, out var owner) && long.TryParse(birth, out var started))

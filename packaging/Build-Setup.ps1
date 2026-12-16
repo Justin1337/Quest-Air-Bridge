@@ -35,7 +35,9 @@ New-Item -ItemType Directory -Path $out | Out-Null
 
 function Publish-QuestBinary([string]$Project, [string[]]$Properties = @()) {
     $publish = Join-Path $out $Project
+    # Keine lokalen PDB-Pfade in die drei Programme und ihre Projektverweise einbetten.
     $options = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+        '-p:DebugType=None', '-p:DebugSymbols=false', "-p:PathMap=$root=/_",
         '-p:TargetLatestRuntimePatch=true', '-p:PublishSingleFile=true', "-p:Version=$version")
     if ($NoRestore) { $options += '--no-restore' }
     & $dotnet publish "$Project\$Project.csproj" @options @Properties -o $publish | Out-Host

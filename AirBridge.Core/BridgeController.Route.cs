@@ -6,6 +6,22 @@ namespace AirBridge.Core;
 
 public sealed partial class BridgeController
 {
+    private static uint? ReadInternetRoute() =>
+        GetBestInterface(0x01010101, out var route) == 0 && route != 0 ? route : null;
+
+    // Ein fehlendes Windows-Profil allein beweist noch keinen Routenwechsel.
+    // Nur der erste Monitoraufruf darf die bestehende Gegenprüfung anfordern.
+    internal static InternetCheck MissingInternetProfile(bool retryAllowed, uint? expected, Func<uint?> readRoute)
+    {
+        const string missing = "kein Windows-Internetprofil";
+        if (!retryAllowed || expected is null or 0) return new(false, missing, null);
+        var current = readRoute();
+        if (current is null or 0) return new(false, "Route zum Internet-Testziel nicht lesbar", null);
+        if (current != expected)
+            return new(false, "Der bisherige Internetweg ist nicht mehr verfügbar.", current);
+        return new(false, missing, current, Transient: true);
+    }
+
     [DllImport("iphlpapi.dll", ExactSpelling = true)]
     private static extern uint ConvertInterfaceIndexToLuid(uint index, out ulong luid);
 
