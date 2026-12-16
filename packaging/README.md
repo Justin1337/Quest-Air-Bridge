@@ -3,7 +3,6 @@
 - [Installation](../README.md#installation) · [Installation in English](../README.en.md#installation)
 - [Voraussetzungen und Build](../BUILD.md)
 - [Treiberbezug und lokale Sicherung](../docs/DRIVER.md)
-- [Geprüfte Funktionen und offene Gerätetests](../TESTSTAND.md)
 
 Das [VR-Symbol](Assets/QuestAirBridge.ico) ist im Quellpaket enthalten. Bei Änderungen erzeugt `pwsh -STA -File .\packaging\Build-Icon.ps1` die zehn Größen von 16 bis 256 Pixeln aus der [Zeichnung im Skript](Build-Icon.ps1). Für den normalen Build entfällt dieser Schritt.
 

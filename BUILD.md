@@ -23,7 +23,7 @@ Der [optionale Gerätetest](AirBridge.Tests/README.md) mit `--hardware` prüft d
 
 Der [Build](packaging/Build-Setup.ps1) veröffentlicht zuerst den ICS-Lesehelfer. Dessen SHA-256 fließt als `IcsHelperHash` in den Build der Oberfläche ein. Beide enthalten ihre .NET-Laufzeit. Das [Inno-Skript](packaging/QuestAirBridge.iss) verpackt die beiden Programme, die nötigen WPF-Bibliotheken und das [VR-Symbol](packaging/Assets/QuestAirBridge.ico) für die Verknüpfungen. Die Ausgabe landet unter `packaging/out/Setup-…`. Ein anderer Compilerpfad lässt sich mit `-IsccPath` angeben. `-NoRestore` nur nach erfolgreicher Wiederherstellung für denselben Zieltyp verwenden. Nach jedem Update der eingebetteten Laufzeit neu bauen und testen.
 
-Vor einer Veröffentlichung die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.4.3-x64-Setup.exe` aus der Buildausgabe festhalten und den [Gerätetest](TESTSTAND.md) mit genau diesem Installer abschließen. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
+Die SHA-256-Prüfsumme steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
 
 ## Ausführung und Rückbau
 

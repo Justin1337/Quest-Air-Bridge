@@ -6,8 +6,6 @@
 
 Quest Air Bridge baut unter Windows mit der D-Link DWA-F18 ein eigenes 5-GHz-WLAN für die Meta Quest auf. Der PC bleibt über seinen bisherigen LAN- oder WLAN-Adapter online. Für die Bildübertragung brauchst du zusätzlich eine Streaming-App auf dem PC und der Quest.
 
-**Version 0.4.3 ist ein Vorabstand.** Die [Abnahme mit der Quest](TESTSTAND.md) steht noch aus. [Informationen zum Installer](docs/INSTALLER-STATUS.md)
-
 ![Quest Air Bridge mit Status links und WLAN-Eingabe rechts](docs/images/quest-air-bridge.png)
 
 ## Was du brauchst
@@ -65,4 +63,4 @@ Wähle **Stoppen** und schließe die App. Du kannst **Quest Air Bridge 0.4.3 (x6
 
 Als technische Referenz diente [VR-AirBridge-Hotspot von AlanBacker](https://github.com/AlanBacker/VR-AirBridge-Hotspot). Das [Originalsetup v1.0.4](https://github.com/AlanBacker/VR-AirBridge-Hotspot/releases/tag/v1.0.4) installiert das ursprüngliche Projekt. [UPSTREAM.md](UPSTREAM.md) dokumentiert Herkunft und Lizenz.
 
-[MIT-Lizenz](LICENSE) · [Build](BUILD.md) · [Tests](AirBridge.Tests/RESULTS.md) · [Gerätetest](TESTSTAND.md)
+[MIT-Lizenz](LICENSE) · [Build](BUILD.md)

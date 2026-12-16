@@ -29,7 +29,7 @@ Der Testläufer nennt die Anzahl der Tests und Fehler und meldet bei einem Fehle
 - **ICS-Helfer** prüft den einmaligen Prüfwert, Antwortlänge, Status und Prozess-ID. Ein Testprozess sendet über eine lokale Windows-Pipe und beendet sich sofort. Die Antwort muss danach noch dem richtigen Prozess zugeordnet werden können.
 - **Hardwaretest** liest die präsente PnP-Instanz, den Gerätestart und die Zuordnung von `NetCfgInstanceId` zu genau einer WLAN-Schnittstelle.
 
-Die [bisherigen Ergebnisse](RESULTS.md) sind nach Teststand getrennt. Für den Nachweis der tatsächlichen Funkfrequenz, Windows-Berechtigungen, Quest-Verbindung und Wiederherstellung ist der [Gerätetest](../TESTSTAND.md) erforderlich.
+[Technische Testergebnisse](RESULTS.md)
 
 ## Oberfläche prüfen
 
