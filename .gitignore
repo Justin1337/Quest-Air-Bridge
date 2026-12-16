@@ -1,0 +1,35 @@
+# Lokale Builds und temporäre Dateien
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+publish/
+
+# Diagnose und Konfiguration bleiben lokal und gehören nie ins Repository.
+diagnostics/
+logs/
+*.log
+*.etl
+*.dmp
+*.pcap
+*.pcapng
+config.json
+settings.json
+*.pfx
+*.key
+*.pem
+
+# Keine proprietären Treiber oder Installer einchecken.
+*.sys
+*.inf
+*.cat
+*.cab
+*.msi
+*.msix
+*.exe
+packaging/out/
+packaging/work/
+*.cer
+*.p12
+*.lnk

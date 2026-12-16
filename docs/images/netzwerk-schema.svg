@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="420" viewBox="0 0 1100 420" role="img" aria-labelledby="title desc">
+  <title id="title">Zielaufbau der Quest Air Bridge</title>
+  <desc id="desc">PC mit bestehendem Internetanschluss und separatem D-Link-DWA-F18-Adapter. Der Adapter soll ein eigenes 5-GHz-WLAN zur Quest bereitstellen. Streamingsoftware wird getrennt eingerichtet.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#0a1422"/>
+      <stop offset="1" stop-color="#122a3a"/>
+    </linearGradient>
+    <linearGradient id="card" x2="1" y2="1">
+      <stop stop-color="#152b3e"/>
+      <stop offset="1" stop-color="#1b3648"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#44dac3"/>
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #f3fbff; }
+      .title { font-size: 30px; font-weight: 700; }
+      .label { font-size: 22px; font-weight: 650; }
+      .note { font-size: 15px; fill: #b7d3de; }
+      .small { font-size: 14px; fill: #86f1df; }
+      .link { stroke: #44dac3; stroke-width: 4; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1100" height="420" rx="24" fill="url(#background)"/>
+  <text class="title" x="42" y="60">Quest Air Bridge</text>
+  <text class="note" x="42" y="87">Zielarchitektur · Illustration, kein bestandener Verbindungstest</text>
+
+  <rect x="42" y="134" width="250" height="154" rx="18" fill="url(#card)" stroke="#2c5264"/>
+  <circle cx="86" cy="179" r="22" fill="#234456" stroke="#60dec9" stroke-width="3"/>
+  <path d="M73 179h26m-13-13v26" stroke="#60dec9" stroke-width="3" stroke-linecap="round"/>
+  <text class="label" x="122" y="183">Internet</text>
+  <text class="note" x="66" y="235">Bisheriger LAN- oder</text>
+  <text class="note" x="66" y="258">WLAN-Anschluss</text>
+
+  <path class="link" d="M300 211H370"/>
+
+  <rect x="382" y="134" width="274" height="154" rx="18" fill="url(#card)" stroke="#2c5264"/>
+  <rect x="410" y="165" width="72" height="51" rx="7" fill="none" stroke="#60dec9" stroke-width="3"/>
+  <path d="M401 225h91" stroke="#60dec9" stroke-width="3" stroke-linecap="round"/>
+  <text class="label" x="510" y="183">Windows-PC</text>
+  <text class="note" x="407" y="247">Streamingprogramm separat</text>
+  <text class="note" x="407" y="269">einrichten und testen</text>
+
+  <path class="link" d="M666 211H727"/>
+
+  <rect x="738" y="134" width="162" height="154" rx="18" fill="url(#card)" stroke="#2c5264"/>
+  <rect x="778" y="161" width="80" height="31" rx="7" fill="none" stroke="#60dec9" stroke-width="3"/>
+  <path d="M818 194v25m-15 0h30" stroke="#60dec9" stroke-width="3" stroke-linecap="round"/>
+  <text class="label" x="766" y="247">DWA-F18</text>
+  <text class="small" x="762" y="271">Eigenes 5-GHz-WLAN</text>
+
+  <path class="link" d="M911 211H949"/>
+
+  <rect x="962" y="134" width="104" height="154" rx="18" fill="url(#card)" stroke="#2c5264"/>
+  <path d="M981 186c7-8 59-8 66 0v34c-7 11-20 18-33 18s-26-7-33-18z" fill="none" stroke="#60dec9" stroke-width="3"/>
+  <text class="label" x="983" y="266">Quest</text>
+
+  <text class="note" x="42" y="346">Die Air Bridge stellt den Netzwerkweg bereit. Kompatibilität und Bildübertragung hängen von der jeweiligen Quest- und PC-Software ab.</text>
+</svg>
