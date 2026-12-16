@@ -21,6 +21,7 @@ settings.json
 *.pem
 
 # Keine proprietären Treiber oder Installer einchecken.
+/drivers/DWA-F18-*/
 *.sys
 *.inf
 *.cat

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(GuardWindowTest)' == 'true'">WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <AssemblyName>AirBridge.Tests</AssemblyName>
@@ -9,6 +10,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\AirBridge.App\PerformanceGuard.cs" Link="PerformanceGuard.cs" />
     <ProjectReference Include="..\AirBridge.Core\AirBridge.Core.csproj" />
   </ItemGroup>
 </Project>

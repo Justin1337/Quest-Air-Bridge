@@ -16,7 +16,7 @@ namespace AirBridge.Core;
 /// Insbesondere werden weder Firewallregeln noch DHCP, NAT oder Adapterzustand
 /// durch diese Klasse geändert.
 /// </summary>
-public sealed partial class BridgeController
+public sealed partial class BridgeController : IBridgeSession
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private NetworkOperatorTetheringManager? _ownedManager;
@@ -25,6 +25,7 @@ public sealed partial class BridgeController
     private DateTimeOffset _uncertainUntilUtc;
     private Task<NetworkOperatorTetheringOperationResult>? _pendingStart;
     private Task<NetworkOperatorTetheringOperationResult>? _pendingStop;
+    private BridgeStatus? _lateStatus;
     private bool _stopRequested;
     private int _stopAttempts;
     private string? _attemptDeviceId;
@@ -38,16 +39,52 @@ public sealed partial class BridgeController
     private string _lastDetail = "Noch keine Diagnose ausgeführt.";
     private string _internet = "Ungeprüft";
     private uint? _initialRoute;
+    private readonly SessionContinuity _continuity = new();
+
+    // Aus der Windows-Nachricht heraus niemals auf die Sitzungssperre warten.
+    public void InterruptForSleep()
+    {
+        _continuity.Interrupt();
+        CancelActiveCheck();
+        ResetTraffic();
+    }
+
+    private const string InterruptedDetail = "Nach dem Standby ist der Hotspot nicht mehr sicher zugeordnet. Prüfe den mobilen Hotspot in Windows und wähle danach „Erneut prüfen“.";
+
+    // Die alte Aufgabe weiter beobachten, aber weder einen weiteren Stopp
+    // versprechen noch ein vor dem Standby beobachtetes Aus übernehmen.
+    private BridgeStatus? InterruptedOperation() =>
+        _continuity.PendingBeforeSleep(_pendingStart is not null, _pendingStop is not null)
+            ? Status("Hotspot unklar", "Windows bearbeitet noch einen Auftrag von vor dem Standby. Bitte den mobilen Hotspot in Windows prüfen. Die App wartet auf die Antwort.", false, false)
+                with { PendingShutdown = true }
+            : null;
+
+    // Nur unter _gate. Im Standby kann ein Aus und ein fremdes Ein unbemerkt
+    // geblieben sein. Bis zum bestätigten Aus keine neue Sitzung zulassen.
+    private void MarkInterrupted(NetworkOperatorTetheringManager manager)
+    {
+        ReleaseConfirmedSession();
+        _uncertainManager = manager;
+        _uncertainUntilUtc = DateTimeOffset.MinValue;
+    }
+
+    private BridgeStatus InterruptedSession(NetworkOperatorTetheringManager manager)
+    {
+        MarkInterrupted(manager);
+        return Status("Hotspot unklar", InterruptedDetail, false, false);
+    }
 
     /// <summary>Lesende Bestandsaufnahme ohne Standortanfrage oder Hotspot-Start.</summary>
-    public Task<BridgeStatus> DiagnoseAsync() => ReadSessionAsync(monitor: false);
+    public Task<BridgeStatus> DiagnoseAsync() => RunSessionCheckAsync(monitor: false);
 
     // Unter derselben Sperre prüfen und reagieren, damit der Befund zur Sitzung passt.
-    private async Task<BridgeStatus> ReadSessionAsync(bool monitor)
+    private async Task<BridgeStatus> ReadSessionAsync(bool monitor, CancellationToken token = default)
     {
         await _gate.WaitAsync();
+        bool confirmed = false;
         try
         {
+            if (InterruptedOperation() is { } interrupted) return interrupted;
             if (_pendingStart is not null)
             {
                 // „On“ allein beweist keinen Besitz. Das Ergebnis des eigenen Starts abwarten.
@@ -71,30 +108,53 @@ public sealed partial class BridgeController
                 return Status("Stop läuft", "Windows bearbeitet den Stop noch. Bitte auf das Ergebnis warten.", false, true);
             }
 
+            if (_ownedManager is not null && !_continuity.Current)
+                MarkInterrupted(_ownedManager);
+
+            // Ein verspäteter Fehler soll einmal sichtbar sein, bevor eine
+            // neue Diagnose ihn mit dem Leerlaufzustand überschreiben kann.
+            if (_continuity.TakeNotice(ref _lateStatus) is { } late) return late;
             // Die unabhängige PnP-Aufzählung braucht den UI-Thread nicht.
             var readAdapter = Task.Run(PnpNetworkAdapter.Find);
-            var net = await CheckInternetAsync();
-            _internet = net.Description;
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(TimeSpan.FromSeconds(8));
+            // Auch manuell ausgelöste Prüfungen vertragen eine kurze DNS-Störung.
+            // Automatisch stoppen darf weiterhin nur der Sitzungsmonitor.
+            var watching = ShouldMonitor;
+            var net = await CheckInternetAsync(budget.Token, watching ? _initialRoute : null, watching ? 5000 : 8000);
             var adapter = await readAdapter;
+            if (watching && net.Transient)
+            {
+                net = await ConfirmTransientAsync(net, _initialRoute, budget.Token,
+                    () => SameDevice(adapter) && ShouldMonitor && SameDevice(PnpNetworkAdapter.Find()) && HasActiveSenderCore(),
+                    () => CheckInternetAsync(budget.Token, _initialRoute, 2000));
+                // Die Nachprüfung kann einen Gerätewechsel überbrückt haben.
+                if (net.Ok) adapter = PnpNetworkAdapter.Find();
+            }
+            // Ein abgebrochener Check hat selbst noch keinen Stopp gesendet.
+            // Auch beim Schließen muss die GUI ihn jetzt wirklich ausführen.
+            if (token.IsCancellationRequested && _ownedManager is not null)
+                return Status("Stop erforderlich", "Stop vorgemerkt", false, true, adapter);
+            _internet = net.Description;
 
             if (_uncertainManager is not null)
             {
                 // Bei unklarer Herkunft erst nach bestätigtem Aus wieder einen Start zulassen.
                 if (_uncertainManager.TetheringOperationalState != TetheringOperationalState.Off ||
                     DateTimeOffset.UtcNow < _uncertainUntilUtc)
-                    return Status("Hotspot unklar", "Nach unbestätigtem Start bleibt der Hotspot-Zustand für 30 Sekunden gesperrt. Bitte den mobilen Hotspot in Windows manuell prüfen; die App stoppt ihn nicht.", false, false, adapter);
+                    return Status("Hotspot unklar", _uncertainUntilUtc == DateTimeOffset.MinValue ? InterruptedDetail :
+                        "Nach unbestätigtem Start bleibt der Hotspot-Zustand für 30 Sekunden gesperrt. Bitte den mobilen Hotspot in Windows manuell prüfen; die App stoppt ihn nicht.", false, false, adapter);
                 _uncertainManager = null;
             }
 
             if (_ownedManager is not null)
             {
+                if (!_continuity.Current) return InterruptedSession(_ownedManager);
                 // Auch bei USB-Verlust bleibt nur der eigene Manager für den Stopp zuständig.
-                var ownState = _ownedManager.TetheringOperationalState;
+                var ownState = ReadOwnedState();
                 if (ownState == TetheringOperationalState.On)
                 {
-                    var sameDevice = adapter is not null && adapter.DeviceInstanceId == _attemptDeviceId &&
-                        adapter.InterfaceGuid == _attemptInterfaceGuid && adapter.IsStarted && adapter.ProblemCode is null;
-                    if (!sameDevice)
+                    if (!SameDevice(adapter))
                     {
                         if (monitor && ShouldMonitor)
                             return await RejectOwnedSessionAsync("Die DWA-F18 wurde entfernt oder neu zugeordnet.");
@@ -111,17 +171,18 @@ public sealed partial class BridgeController
                     if (_stopRequested || _verifiedBand is null || _senderId is null)
                         return Status("Stop prüfen", _stopReason ?? "Die Sitzung ist nicht vollständig geprüft. Bitte Stoppen wählen.", false, true, adapter);
                     var expected = _senderId.Value;
-                    if (!await Task.Run(() => SenderIsUp(expected, NetworkInterface.GetAllNetworkInterfaces())))
+                    if (!ReadSenderTraffic(expected, net.Adapters))
                         return Status("Sender geändert", "Der geprüfte Sender ist nicht mehr aktiv. Bitte den Hotspot in Windows prüfen.", false, true, adapter);
-                    return ActiveStatus(_ownedManager, adapter!);
+                    var active = ActiveStatus(_ownedManager, adapter!);
+                    confirmed = true;
+                    return active;
                 }
                 if (ownState != TetheringOperationalState.Off)
                     return Status("Zustand prüfen", $"Eigene Sitzung meldet {ownState}; Besitz bleibt für Stop erhalten.", false, true, adapter);
-                ReleaseConfirmedSession();
             }
 
             if (adapter is null)
-                return Status("Dongle fehlt", "Keine präsente Netzwerkkarte mit USB\\VID_2001&PID_3323 gefunden.", false, false);
+                return await MissingAdapterAsync();
             if (adapter.ProblemCode is not null)
                 return Status("Treiberproblem", $"Windows meldet für die DWA-F18 PnP-Problemcode {adapter.ProblemCode}.", false, false, adapter);
             if (!adapter.IsStarted)
@@ -168,20 +229,28 @@ public sealed partial class BridgeController
                     false, true);
             return Status("Diagnosefehler", Explain(ex), false, false);
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            // Auch eine fehlgeschlagene Vollprüfung unterbricht die Messreihe.
+            if (!confirmed) ResetTraffic();
+            _gate.Release();
+        }
     }
 
     private const string MissingApi = "Windows unterstützt die erforderliche Hotspot-Funktion nicht.";
     private const string ProfileMismatch = "Prüfe in Windows den WLAN-Namen und das feste 5-GHz-Band. Lass den mobilen Hotspot ausgeschaltet.";
 
     /// <summary>Ein einzelner bewusst angeforderter Startversuch, ohne Retry.</summary>
-    public async Task<BridgeStatus> StartAsync(string ssid, string passphrase)
+    public async Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel = default)
     {
+        var generation = _continuity.Generation;
         await _gate.WaitAsync();
         try
         {
+            if (InterruptedOperation() is { } interrupted) return interrupted;
             if (_pendingStart is not null || _pendingStop is not null)
                 return Status("Vorgang läuft", "Bitte den laufenden Windows-Vorgang abschließen lassen.", false, true);
+            _lateStatus = null;
             if (_uncertainManager is not null)
             {
                 if (_uncertainManager.TetheringOperationalState != TetheringOperationalState.Off ||
@@ -191,20 +260,22 @@ public sealed partial class BridgeController
             }
             if (_ownedManager is not null)
             {
+                if (!_continuity.Current) return InterruptedSession(_ownedManager);
                 var existing = _ownedManager.TetheringOperationalState;
                 if (existing != TetheringOperationalState.Off)
                     return Status(existing == TetheringOperationalState.On ? "Aktiv" : "Zustand prüfen",
                         $"Diese App besitzt bereits eine Hotspot-Sitzung ({existing}).", false, true);
-                _ownedManager = null;
+                ReleaseConfirmedSession();
             }
             if (string.IsNullOrWhiteSpace(ssid) || System.Text.Encoding.UTF8.GetByteCount(ssid) > 32)
                 return Status("Eingabe prüfen", "Der WLAN-Name muss 1 bis 32 UTF-8-Bytes lang sein.", true, false);
             if (!HotspotMode.UsesSavedProfile && (passphrase.Length is < 8 or > 63 || passphrase.Any(c => c < 0x20 || c > 0x7e)))
                 return Status("Eingabe prüfen", "Das WLAN-Kennwort muss 8 bis 63 druckbare ASCII-Zeichen enthalten.", true, false);
 
-            var adapter = await Task.Run(PnpNetworkAdapter.Find);
+            cancel.ThrowIfCancellationRequested();
+            var adapter = await Task.Run(PnpNetworkAdapter.Find, cancel);
             if (adapter is null)
-                return Status("Dongle fehlt", "DWA-F18 ist nicht als präsente Netzwerkkarte vorhanden.", false, false);
+                return await MissingAdapterAsync();
             if (adapter.ProblemCode is not null)
                 return Status("Treiberproblem", $"PnP-Problemcode {adapter.ProblemCode}. Kein Startversuch.", false, false, adapter);
             if (!adapter.IsStarted)
@@ -213,7 +284,8 @@ public sealed partial class BridgeController
                 return Status("API fehlt", MissingApi, false, false, adapter);
 
             // DNS/HTTPS und Route vor dem ersten schreibenden Windows-Aufruf.
-            var before = await CheckInternetAsync();
+            var before = await CheckInternetAsync(cancel);
+            cancel.ThrowIfCancellationRequested();
             _internet = before.Description;
             if (!before.Ok)
                 return Status("Internet prüfen", $"PC-Internet vor dem Start nicht bestätigt: {before.Description}", false, false, adapter);
@@ -221,7 +293,7 @@ public sealed partial class BridgeController
 
             // Für die Standortentscheidung bis zu zwei Minuten warten, ohne zu senden.
             var access = await AwaitReadOnlyWindowsAsync(WiFiAdapter.RequestAccessAsync(),
-                TimeSpan.FromMinutes(2), "Wi-Fi-Berechtigungsprüfung");
+                TimeSpan.FromMinutes(2), "Wi-Fi-Berechtigungsprüfung", cancel);
             if (access != WiFiAccessStatus.Allowed)
                 return Status("Berechtigung fehlt", access == WiFiAccessStatus.DeniedBySystem
                     ? "Wi-Fi-Zugriff: DeniedBySystem. Bitte Standortfreigabe für Apps und Desktop-Apps prüfen."
@@ -229,7 +301,7 @@ public sealed partial class BridgeController
 
             // Den USB-Adapter über seine aktuelle GUID zuordnen. Namen und Reihenfolge können wechseln.
             var wifiAdapters = (await AwaitReadOnlyWindowsAsync(WiFiAdapter.FindAllAdaptersAsync(),
-                TimeSpan.FromSeconds(30), "WinRT-WLAN-Adapterliste")).ToArray();
+                TimeSpan.FromSeconds(30), "WinRT-WLAN-Adapterliste", cancel)).ToArray();
             var targetIndex = AdapterSelection.FindUniqueTargetIndex(adapter.InterfaceGuid,
                 wifiAdapters.Select(w => w.NetworkAdapter.NetworkAdapterId).ToArray());
             var target = wifiAdapters[targetIndex].NetworkAdapter;
@@ -246,12 +318,16 @@ public sealed partial class BridgeController
             var capability = NetworkOperatorTetheringManager.GetTetheringCapabilityFromConnectionProfile(profile);
             if (capability != TetheringCapability.Enabled)
                 return Status("Hotspot gesperrt", $"Windows-Tethering-Fähigkeit: {capability}.", false, false, adapter);
-            var shares = IcsShareInspector.Inspect();
+            // COM-Objekte vollständig im Hintergrund öffnen, lesen und freigeben.
+            // Die WLAN-Berechtigungsabfrage bleibt auf dem aufrufenden UI-Thread.
+            var shares = await Task.Run(IcsShareInspector.Inspect, cancel);
+            cancel.ThrowIfCancellationRequested();
             if (shares.State == IcsInspectionState.Conflict)
                 return Status("Freigabekonflikt", shares.Detail, false, false, adapter);
 
             // Bei aktiver oder unklarer Fremdsitzung vor dem Start abbrechen.
-            EnsureNoForeignTethering();
+            await Task.Run(EnsureNoForeignTethering, cancel);
+            cancel.ThrowIfCancellationRequested();
             var manager = NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile, target);
             if (manager.TetheringOperationalState != TetheringOperationalState.Off)
                 return Status("Konflikt", $"Hotspot-Zustand ist {manager.TetheringOperationalState}; keine Übernahme.", false, false, adapter);
@@ -272,9 +348,9 @@ public sealed partial class BridgeController
                 // ist der unabhängige Empfangsnachweis auf dem zweiten Adapter.
                 bandPrecheckSupported = await AwaitReadOnlyWindowsAsync(
                     session.IsBandSupportedAsync(TetheringWiFiBand.FiveGigahertz),
-                    TimeSpan.FromSeconds(30), "5-GHz-Fähigkeit");
+                    TimeSpan.FromSeconds(30), "5-GHz-Fähigkeit", cancel);
                 if (!await AwaitReadOnlyWindowsAsync(session.IsAuthenticationKindSupportedAsync(TetheringWiFiAuthenticationKind.Wpa2),
-                        TimeSpan.FromSeconds(30), "WPA2-Fähigkeit"))
+                        TimeSpan.FromSeconds(30), "WPA2-Fähigkeit", cancel))
                     return Status("Sicherheit fehlt", "Windows/Treiber meldet WPA2 für diesen Hotspot als nicht unterstützt.", false, false, adapter);
                 start = async selected => await selected.StartTetheringAsync(session);
             }
@@ -286,34 +362,38 @@ public sealed partial class BridgeController
                 start = async selected => await selected.StartTetheringAsync();
             }
             // Den gewünschten Namen vorab auf einem zweiten Empfänger prüfen.
-            var verifier = await BeaconVerifier.PrepareAsync(wifiAdapters, upstreamGuid, adapter.InterfaceGuid, ssid);
+            cancel.ThrowIfCancellationRequested();
+            var verifier = await BeaconVerifier.PrepareAsync(wifiAdapters, upstreamGuid, adapter.InterfaceGuid, ssid, cancel);
+            cancel.ThrowIfCancellationRequested();
             if (!verifier.Ready)
                 return Status("Funkprüfung nicht möglich", verifier.Detail, false, false, adapter);
 
-            // Für die Standortentscheidung bis zu zwei Minuten warten, ohne zu senden.
-            var current = await Task.Run(PnpNetworkAdapter.Find);
+            // Den USB-Adapter vor einer möglichen Adminabfrage erneut zuordnen.
+            var current = await Task.Run(PnpNetworkAdapter.Find, cancel);
             if (current is null || current.DeviceInstanceId != adapter.DeviceInstanceId ||
                 current.InterfaceGuid != adapter.InterfaceGuid)
                 return Status("Adapter geändert", "DWA-F18 wurde neu zugeordnet oder entfernt. Bitte erneut diagnostizieren.", false, false, current);
-            shares = IcsShareInspector.Inspect();
+            shares = await Task.Run(IcsShareInspector.Inspect, cancel);
+            cancel.ThrowIfCancellationRequested();
             if (shares.State == IcsInspectionState.Conflict)
                 return Status("Freigabekonflikt", shares.Detail, false, false, current);
 
             // Nur der lesende ICS-Helfer fordert bei Bedarf Administratorrechte an.
             if (shares.State == IcsInspectionState.Unknown)
             {
-                shares = await ElevatedIcsProbe.InspectAsync();
+                shares = await ElevatedIcsProbe.InspectAsync(cancel);
+                cancel.ThrowIfCancellationRequested();
                 if (!shares.Clear)
                     return Status(shares.State == IcsInspectionState.Conflict ? "Freigabekonflikt" : "Adminprüfung fehlgeschlagen",
                         shares.Detail, false, false, current);
                 // Während der Bestätigung kann eine neue Freigabe hinzugekommen sein.
-                var latest = IcsShareInspector.Inspect();
+                var latest = await Task.Run(IcsShareInspector.Inspect, cancel);
                 if (latest.State == IcsInspectionState.Conflict)
                     return Status("Freigabekonflikt", latest.Detail, false, false, current);
             }
 
             // Nach dem Dialog Adapter, Internetweg und Hotspot erneut prüfen.
-            current = await Task.Run(PnpNetworkAdapter.Find);
+            current = await Task.Run(PnpNetworkAdapter.Find, cancel);
             if (current is null || current.DeviceInstanceId != adapter.DeviceInstanceId ||
                 current.InterfaceGuid != adapter.InterfaceGuid || current.ProblemCode is not null || !current.IsStarted)
                 return Status("Adapter geändert", "DWA-F18 wurde neu zugeordnet, entfernt oder ist nicht mehr gestartet. Bitte erneut diagnostizieren.", false, false, current);
@@ -324,17 +404,18 @@ public sealed partial class BridgeController
                 return Status("Internet geändert", "Der Internet-Upstream hat sich während der Prüfung geändert. Kein Startversuch.", false, false, current);
             if (NetworkOperatorTetheringManager.GetTetheringCapabilityFromConnectionProfile(finalProfile) != TetheringCapability.Enabled)
                 return Status("Hotspot gesperrt", "Windows meldet die Hotspot-Fähigkeit nicht mehr als verfügbar.", false, false, current);
-            var finalInternet = await CheckInternetAsync();
+            var finalInternet = await CheckInternetAsync(cancel, _initialRoute);
+            cancel.ThrowIfCancellationRequested();
             _internet = finalInternet.Description;
             if (!finalInternet.Ok || finalInternet.RouteIndex != _initialRoute)
                 return Status("Internet geändert", $"Der Internetweg ist vor Start nicht mehr stabil: {finalInternet.Description}", false, false, current);
             // Auch bei gleichbleibender GUID kann das Netzwerkprofil wechseln. Den Manager neu erstellen.
             var freshWifiAdapters = (await AwaitReadOnlyWindowsAsync(WiFiAdapter.FindAllAdaptersAsync(),
-                TimeSpan.FromSeconds(30), "erneute WinRT-WLAN-Adapterliste")).ToArray();
+                TimeSpan.FromSeconds(30), "erneute WinRT-WLAN-Adapterliste", cancel)).ToArray();
             var freshTargetIndex = AdapterSelection.FindUniqueTargetIndex(current.InterfaceGuid,
                 freshWifiAdapters.Select(w => w.NetworkAdapter.NetworkAdapterId).ToArray());
             target = freshWifiAdapters[freshTargetIndex].NetworkAdapter;
-            EnsureNoForeignTethering();
+            await Task.Run(EnsureNoForeignTethering, cancel);
             manager = NetworkOperatorTetheringManager.CreateFromConnectionProfile(finalProfile, target);
             if (manager.TetheringOperationalState != TetheringOperationalState.Off)
                 return Status("Konflikt", "Hotspot ist während der Prüfung aktiv geworden. Kein Startversuch.", false, false, current);
@@ -342,6 +423,8 @@ public sealed partial class BridgeController
             // Nach der Adminabfrage kann sich auch das Windows-Profil geändert haben.
             if (HotspotMode.UsesSavedProfile && !HotspotMode.Matches(manager, ssid))
                 return Status("Profil prüfen", ProfileMismatch, true, false, current);
+            cancel.ThrowIfCancellationRequested();
+            if (!_continuity.Begin(generation)) return CancelledStart();
             _attemptManager = manager;
             _attemptDeviceId = current.DeviceInstanceId;
             _attemptInterfaceGuid = current.InterfaceGuid;
@@ -353,15 +436,24 @@ public sealed partial class BridgeController
             _stopRequested = false;
             _stopAttempts = 0;
             _startFileTime = DateTime.UtcNow.ToFileTimeUtc();
-            _pendingStart = Task.Run(() => start(manager));
+            _pendingStart = SubmitStartAsync(() => generation == _continuity.Generation && _continuity.Current
+                ? start(manager) : throw new StartSkippedException(), cancel);
             var pending = _pendingStart;
-            if (await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(30))) != pending)
+            if (await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(30), cancel)) != pending)
             {
-                // Ein Zeitlimit beendet den Windows-Aufruf nicht.
+                // Ein Stopp beendet nur unser Warten, nie den Windows-Aufruf.
+                _stopRequested = cancel.IsCancellationRequested;
                 _ = ObserveStartAsync(pending);
+                if (_stopRequested)
+                    return Status("Stop vorgemerkt", "Windows bearbeitet den Start noch. Die eigene Sitzung wird nach Bestätigung gestoppt.", false, true, adapter);
                 return Status("Start läuft", "Windows antwortet noch nicht. Kein weiterer Startversuch; Stop kann vorgemerkt werden.", false, true, adapter);
             }
-            return await FinishStartAsync(pending, adapter);
+            return await FinishStartAsync(pending, adapter, cancel);
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested &&
+            _pendingStart is null && _attemptManager is null && _ownedManager is null)
+        {
+            return CancelledStart();
         }
         catch (Exception ex)
         {
@@ -389,10 +481,13 @@ public sealed partial class BridgeController
     /// <summary>Stoppt nur eine eigene Sitzung oder merkt Stop für deren Start vor.</summary>
     public async Task<BridgeStatus> StopAsync()
     {
+        CancelActiveCheck();
         await _gate.WaitAsync();
         try
         {
+            if (InterruptedOperation() is { } interrupted) return interrupted;
             if (_offWhileStopping is not null) return _offWhileStopping;
+            _lateStatus = null;
             _stopRequested = true;
             if (_pendingStart is not null)
             {
@@ -429,10 +524,20 @@ public sealed partial class BridgeController
         catch { return false; }
     }
 
-    // Nach bestätigtem Aus kann ein erneutes „On“ zu einer anderen Sitzung gehören.
+    // Ein einmal beobachtetes Aus beendet unseren Besitz sofort. Ein späteres
+    // On kann bereits einer anderen App gehören, auch bei gleicher Hardware.
+    internal static TetheringOperationalState ObserveOwnedState(TetheringOperationalState observed, Action release)
+    {
+        if (observed == TetheringOperationalState.Off) release();
+        return observed;
+    }
+
+    private TetheringOperationalState ReadOwnedState() =>
+        ObserveOwnedState(_ownedManager!.TetheringOperationalState, ReleaseConfirmedSession);
+
     private void ReleaseConfirmedSession()
     {
-        _traffic = null;
+        ResetTraffic();
         _ownedManager = null;
         _senderId = null;
         _verifiedBand = null;
@@ -453,7 +558,17 @@ public sealed partial class BridgeController
         return _offWhileStopping;
     }
 
-    private async Task<BridgeStatus> FinishStartAsync(Task<NetworkOperatorTetheringOperationResult> task, PnpNetworkAdapter? adapter)
+    private BridgeStatus CancelledStart() => Status("Start abgebrochen",
+        "Die Prüfung wurde abgebrochen. Kein Hotspot gestartet.", true, false);
+
+    // Nur dieser Fall belegt sicher, dass der Windows-Aufruf nie stattgefunden hat.
+    private sealed class StartSkippedException : OperationCanceledException { }
+
+    internal static Task<T> SubmitStartAsync<T>(Func<Task<T>> start, CancellationToken cancel) =>
+        Task.Run(() => cancel.IsCancellationRequested ? throw new StartSkippedException() : start());
+
+    private async Task<BridgeStatus> FinishStartAsync(Task<NetworkOperatorTetheringOperationResult> task,
+        PnpNetworkAdapter? adapter, CancellationToken cancel = default)
     {
         if (_pendingStart != task)
             return Status("Vorgang beendet", _lastDetail, _ownedManager is null, _ownedManager is not null, adapter);
@@ -466,6 +581,7 @@ public sealed partial class BridgeController
             var result = await task;
             if (manager is null)
                 return Status("Startzustand unklar", "Windows-Antwort ohne zugehörigen Manager. Kein weiterer Start.", false, _ownedManager is not null, adapter);
+            if (!_continuity.Current) return InterruptedSession(manager);
 
             // Nur Success und On zusammen belegen die eigene Sitzung. AlreadyOn genügt nicht.
             var actualState = manager.TetheringOperationalState;
@@ -480,11 +596,12 @@ public sealed partial class BridgeController
                     $"Windows meldet {result.Status} beim 5-GHz-Start. Zustand {actualState}.{precheck} Es wurde kein anderes Frequenzband versucht.",
                     false, false, adapter);
             }
-            if (actualState != TetheringOperationalState.On)
+            actualState = await StartOwnership.ConfirmTransitionAsync(actualState, async () =>
             {
                 await Task.Delay(TimeSpan.FromSeconds(2));
-                actualState = manager.TetheringOperationalState;
-            }
+                return manager.TetheringOperationalState;
+            });
+            if (!_continuity.Current) return InterruptedSession(manager);
             if (!StartOwnership.MayOwn(result.Status, actualState))
             {
                 MarkUncertain(manager);
@@ -494,25 +611,30 @@ public sealed partial class BridgeController
             }
             confirmedOwnStart = true;
             _ownedManager = manager;
-            if (_stopRequested)
+            if (_stopRequested || cancel.IsCancellationRequested)
+            {
+                _stopRequested = true;
                 return await BeginStopAsync(automatic: true);
+            }
 
-            var after = await CheckInternetAsync();
+            var after = await CheckInternetAsync(cancel, _initialRoute);
+            cancel.ThrowIfCancellationRequested();
             _internet = after.Description;
             var latestAdapter = await Task.Run(PnpNetworkAdapter.Find);
             var stableAdapter = latestAdapter is not null &&
                 latestAdapter.DeviceInstanceId == _attemptDeviceId &&
                 latestAdapter.InterfaceGuid == _attemptInterfaceGuid &&
                 latestAdapter.IsStarted && latestAdapter.ProblemCode is null;
-            var stillOn = manager.TetheringOperationalState == TetheringOperationalState.On;
+            var stillOn = ReadOwnedState() == TetheringOperationalState.On;
             if (!after.Ok || after.RouteIndex != _initialRoute || !stableAdapter || !stillOn)
             {
                 return await RejectOwnedSessionAsync($"Nach dem Start war die Verbindung instabil. {after.Description}. Adapter stabil: {stableAdapter}. Hotspot aktiv: {stillOn}.");
             }
             if (_attemptVerifier is null)
                 return await RejectOwnedSessionAsync("Die Funkprüfung ist nicht verfügbar.");
-            var beacon = await _attemptVerifier.VerifyAsync(_startFileTime);
+            var beacon = await _attemptVerifier.VerifyAsync(_startFileTime, cancel);
             _attemptVerifier = null;
+            cancel.ThrowIfCancellationRequested();
             if (!beacon.Verified)
                 return await RejectOwnedSessionAsync(beacon.Detail);
 
@@ -520,8 +642,8 @@ public sealed partial class BridgeController
             var sender = await Task.Run(() => FindSender(latestAdapter!, beacon.Bssid));
             for (var poll = 0; sender is null && poll < 12; poll++)
             {
-                await Task.Delay(300);
-                if (manager.TetheringOperationalState != TetheringOperationalState.On) break;
+                await Task.Delay(300, cancel);
+                if (ReadOwnedState() != TetheringOperationalState.On) break;
                 var now = await Task.Run(PnpNetworkAdapter.Find);
                 if (now is null || now.DeviceInstanceId != _attemptDeviceId || now.InterfaceGuid != _attemptInterfaceGuid ||
                     !now.IsStarted || now.ProblemCode is not null) break;
@@ -529,21 +651,41 @@ public sealed partial class BridgeController
             }
             if (sender is null)
                 return await RejectOwnedSessionAsync("5 GHz empfangen, aber der Sender lässt sich nicht eindeutig der DWA-F18 zuordnen.");
-            var checkedInternet = await CheckInternetAsync();
+            var checkedInternet = await CheckInternetAsync(cancel, _initialRoute);
+            cancel.ThrowIfCancellationRequested();
             _internet = checkedInternet.Description;
-            if (!checkedInternet.Ok || checkedInternet.RouteIndex != _initialRoute ||
-                manager.TetheringOperationalState != TetheringOperationalState.On)
+            if (!checkedInternet.Ok || checkedInternet.RouteIndex != _initialRoute)
                 return await RejectOwnedSessionAsync("Während der Funkprüfung hat sich die PC-Verbindung oder der Hotspot geändert.");
+            // Auch während des HTTPS-Aufrufs kann ein USB-Gerät verschwinden
+            // oder die virtuelle Schnittstelle neu zugeordnet werden.
+            var verifiedAdapter = await Task.Run(PnpNetworkAdapter.Find, cancel);
+            if (!SameDevice(verifiedAdapter) ||
+                await Task.Run(() => FindSender(verifiedAdapter!, beacon.Bssid), cancel) != sender ||
+                ReadOwnedState() != TetheringOperationalState.On)
+                return await RejectOwnedSessionAsync("Während der Funkprüfung hat sich die PC-Verbindung oder der Hotspot geändert.");
+            cancel.ThrowIfCancellationRequested();
+            if (!_continuity.Current) return InterruptedSession(manager);
             _verifiedBand = beacon.Detail;
             _senderId = sender;
-            return ActiveStatus(manager, latestAdapter!);
+            ResetTraffic();
+            return ActiveStatus(manager, verifiedAdapter!);
+        }
+        catch (StartSkippedException)
+        {
+            _stopRequested = false;
+            return CancelledStart();
+        }
+        catch (OperationCanceledException) when (confirmedOwnStart && cancel.IsCancellationRequested &&
+            _ownedManager is not null)
+        {
+            _stopRequested = true;
+            return await BeginStopAsync(automatic: true);
         }
         catch (Exception ex)
         {
             var error = Explain(ex);
-            if (confirmedOwnStart && manager is not null)
+            if (confirmedOwnStart && _ownedManager is not null)
             {
-                _ownedManager = manager;
                 _stopRequested = true;
                 try
                 {
@@ -556,7 +698,7 @@ public sealed partial class BridgeController
                     return Status("Stopfehler", $"Eigener Startfehler {error}; Rückbaufehler {Explain(stopEx)}", false, true, adapter);
                 }
             }
-            if (manager is not null)
+            if (manager is not null && !confirmedOwnStart)
                 MarkUncertain(manager);
             _stopRequested = false;
             return Status(_uncertainManager is null ? "Startfehler" : "Hotspot unklar",
@@ -567,40 +709,31 @@ public sealed partial class BridgeController
 
     // Schnelle Zustandsabfrage für das Symbol. Keine Standortanfrage,
     // kein WLAN-Scan und kein externer Zugriff bei der Aktualisierung.
-    public bool HasActiveSender()
+    internal static bool? ReadSenderIfAvailable(SemaphoreSlim gate, Func<bool> read)
     {
-        if (!_gate.Wait(0)) return false;
-        try
-        {
-            if (!ShouldMonitor || _senderId is not Guid expected ||
-                _ownedManager?.TetheringOperationalState != TetheringOperationalState.On) return false;
-            // Trigger und Datenrate teilen sich eine einzige Adapterabfrage.
-            var nic = CurrentSender(expected, NetworkInterface.GetAllNetworkInterfaces());
-            if (nic is null) return false;
-            MeasureTraffic(nic, expected);
-            return true;
-        }
+        // Eine gleichzeitige Diagnose ist kein Beleg für einen Senderausfall.
+        if (!gate.Wait(0)) return null;
+        try { return read(); }
         catch { return false; }
-        finally { _gate.Release(); }
+        finally { gate.Release(); }
     }
 
-    public Task<bool> HasActiveSenderAsync() => Task.Run(HasActiveSender);
+    public Task<bool?> HasActiveSenderAsync() =>
+        Task.Run(() => ReadSenderIfAvailable(_gate, HasActiveSenderCore));
 
-    private bool ShouldMonitor => _ownedManager is not null && !_stopRequested &&
+    private bool ShouldMonitor => _ownedManager is not null && _continuity.Current && !_stopRequested &&
         _pendingStop is null && _verifiedBand is not null && _senderId is not null;
 
     // Ein Windows-Filter kann dieselbe Funkadresse tragen. Nach dem
     // BSSID-Abgleich zählt nur die bestätigte GUID mit aktivem IPv4.
-    internal static bool SenderIsUp(Guid expected, IEnumerable<NetworkInterface> adapters) =>
-        CurrentSender(expected, adapters) is not null;
-
-    private static NetworkInterface? CurrentSender(Guid expected, IEnumerable<NetworkInterface> adapters) =>
+    internal static NetworkInterface? CurrentSender(Guid expected, IEnumerable<NetworkInterface> adapters) =>
         expected == Guid.Empty ? null : adapters.FirstOrDefault(n =>
             Guid.TryParse(n.Id, out var guid) && guid == expected &&
             n.OperationalStatus == OperationalStatus.Up && n.Supports(NetworkInterfaceComponent.IPv4));
 
-    // Nur die Überwachung darf bei Internetverlust die eigene Sitzung beenden.
-    public Task<BridgeStatus> CheckActiveSessionAsync() => ReadSessionAsync(monitor: true);
+    private bool SameDevice(PnpNetworkAdapter? adapter) =>
+        adapter is { IsStarted: true, ProblemCode: null } &&
+        adapter.DeviceInstanceId == _attemptDeviceId && adapter.InterfaceGuid == _attemptInterfaceGuid;
 
     private static Guid? FindSender(PnpNetworkAdapter adapter, string? bssid)
     {
@@ -613,11 +746,12 @@ public sealed partial class BridgeController
 
     private BridgeStatus ActiveStatus(NetworkOperatorTetheringManager manager, PnpNetworkAdapter adapter)
     {
-        string clients;
-        try { clients = $"Verbundene Geräte: {manager.ClientCount}."; }
-        catch { clients = "Gerätezahl noch unbekannt."; }
+        uint? count;
+        try { count = manager.ClientCount; }
+        catch { count = null; }
+        var clients = count.HasValue ? $"Verbundene Geräte: {count}." : "Gerätezahl noch unbekannt.";
         return Status("Air Bridge aktiv", $"DWA-F18 als Sender bestätigt. {_verifiedBand} {clients} Wähle das WLAN auf der Quest und prüfe die IP-Adresse.", false, true, adapter)
-            with { WifiActive = true, TrafficText = _traffic?.Text };
+            with { WifiActive = true, TrafficText = ReadTraffic(), ClientCount = count };
     }
 
     private async Task<BridgeStatus> RejectOwnedSessionAsync(string reason)
@@ -630,7 +764,15 @@ public sealed partial class BridgeController
     }
 
     private Task ObserveStartAsync(Task<NetworkOperatorTetheringOperationResult> task) =>
-        ObserveAfterTimeoutAsync(task, _gate, () => _pendingStart, () => FinishStartAsync(task, null));
+        ObserveAfterTimeoutAsync(task, _gate, () => _pendingStart, async () =>
+        {
+            var result = await FinishStartAsync(task, null);
+            _lateStatus = PendingNotice(result, _pendingStop is not null);
+        });
+
+    // Keine alte grüne Anzeige übernehmen. Aktive Sitzungen immer neu prüfen.
+    internal static BridgeStatus? PendingNotice(BridgeStatus result, bool operationPending) =>
+        operationPending || result.WifiActive || result.PendingShutdown || result.State == "Aus" ? null : result;
 
     private void RecordUncertainAttempt()
     {
@@ -655,6 +797,7 @@ public sealed partial class BridgeController
             return Status("Aus", "Keine eigene Sitzung mehr vorhanden.", true, false);
         if (_pendingStop is not null)
             return Status("Stop läuft", "Ein Stop-Aufruf ist bereits aktiv; kein zweiter paralleler Stop.", false, true);
+        if (!_continuity.Current) return InterruptedSession(_ownedManager);
         var current = _ownedManager.TetheringOperationalState;
         if (current == TetheringOperationalState.Off)
         {
@@ -669,7 +812,8 @@ public sealed partial class BridgeController
             return Status("Stop prüfen", "Zwei automatische Stop-Aufrufe blieben ohne bestätigten Abschluss. Ein bewusster Stop nach Zustandsprüfung bleibt möglich.", false, true);
         var manager = _ownedManager;
         _stopAttempts++;
-        _pendingStop = Task.Run(async () => await manager.StopTetheringAsync());
+        var generation = _continuity.Generation;
+        _pendingStop = Task.Run(() => _continuity.SubmitStopAsync(generation, () => manager.StopTetheringAsync().AsTask()));
         var task = _pendingStop;
         if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(30))) != task)
         {
@@ -696,6 +840,8 @@ public sealed partial class BridgeController
             // Auch nach einem Fehler kann Windows die Sitzung inzwischen
             // beendet haben. Der gemessene Zustand hat hier Vorrang.
             await ((Task)task).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (_ownedManager is not null && !_continuity.Current)
+                return InterruptedSession(_ownedManager);
             if (_ownedManager?.TetheringOperationalState == TetheringOperationalState.Off)
             {
                 var net = await CheckInternetAsync();
@@ -719,7 +865,14 @@ public sealed partial class BridgeController
     }
 
     private Task ObserveStopAsync(Task<NetworkOperatorTetheringOperationResult> task) =>
-        ObserveAfterTimeoutAsync(task, _gate, () => _pendingStop, () => FinishStopAsync(task));
+        ObserveAfterTimeoutAsync(task, _gate, () => _pendingStop, async () =>
+        {
+            var reason = _stopReason;
+            var result = await FinishStopAsync(task);
+            if (reason is not null && result.State == "Aus")
+                result = result with { State = "Verbindung beendet", Detail = $"{reason} {result.Detail}" };
+            _lateStatus = PendingNotice(result, _pendingStart is not null);
+        });
 
     // Verspätete Antworten unter der Sperre genau einem offenen Vorgang zuordnen.
     internal static async Task ObserveAfterTimeoutAsync(Task task, SemaphoreSlim gate,
@@ -753,19 +906,29 @@ public sealed partial class BridgeController
         }
     }
 
-    private static async Task<(bool Ok, string Description, uint? RouteIndex)> CheckInternetAsync()
+    internal sealed record InternetCheck(bool Ok, string Description, uint? RouteIndex,
+        bool Transient = false, NetworkInterface[]? Adapters = null);
+
+    private static async Task<InternetCheck> CheckInternetAsync(CancellationToken token = default,
+        uint? expectedRoute = null, int timeoutMs = 8000, bool includeAdapters = false)
     {
+        uint? observed = null;
         try
         {
+            token.ThrowIfCancellationRequested();
             var profile = NetworkInformation.GetInternetConnectionProfile();
             if (profile is null || profile.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.InternetAccess)
-                return (false, "kein Windows-Internetprofil", null);
+                return new(false, "kein Windows-Internetprofil", null);
             if (GetBestInterface(0x01010101, out var route) != 0)
-                return (false, "Route zum Internet-Testziel nicht lesbar", null);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                return new(false, "Route zum Internet-Testziel nicht lesbar", null);
+            if (expectedRoute.HasValue && expectedRoute.Value != route)
+                return new(false, "Der bisherige Internetweg ist nicht mehr verfügbar.", route);
+            observed = route;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(timeoutMs);
             var addresses = await Dns.GetHostAddressesAsync("www.microsoft.com", timeout.Token).ConfigureAwait(false);
             if (addresses.Length == 0)
-                return (false, "DNS liefert keine Adresse", route);
+                return new(false, "DNS liefert keine Adresse", route, Transient: true);
             // Route und DNS bei jeder Prüfung neu lesen. HTTPS-Verbindungen
             // nur kurz wiederverwenden, damit eng benachbarte Startprüfungen
             // keinen weiteren TLS-Verbindungsaufbau benötigen.
@@ -773,45 +936,63 @@ public sealed partial class BridgeController
             using var response = await ConnectivityClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return (false, $"HTTPS-Status {(int)response.StatusCode}", route);
-            var name = RouteDisplayName(route, NetworkInterface.GetAllNetworkInterfaces);
-            return (true, $"Route zu 1.1.1.1 über {name}; DNS und HTTPS OK", route);
+                return new(false, $"HTTPS-Status {(int)response.StatusCode}", route,
+                    Transient: (int)response.StatusCode is 408 or 500 or 502 or 503 or 504);
+            if (GetBestInterface(0x01010101, out var latest) != 0 || latest != route)
+                return new(false, "Der bisherige Internetweg ist nicht mehr verfügbar.", null);
+            var (name, adapters) = ReadRouteDetails(route, includeAdapters, TryReadRouteAlias,
+                NetworkInterface.GetAllNetworkInterfaces);
+            return new(true, $"Route zu 1.1.1.1 über {name}; DNS und HTTPS OK", route, Adapters: adapters);
         }
         catch (Exception ex)
         {
-            return (false, $"DNS/HTTPS: {Explain(ex)}", null);
+            return new(false, $"DNS/HTTPS: {Explain(ex)}", observed,
+                Transient: ex is OperationCanceledException or System.Net.Sockets.SocketException or
+                    HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or
+                        HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded });
         }
     }
 
-    // Nach erfolgreicher Route, DNS und HTTPS dient der Adaptername nur
-    // der Anzeige. Ein gerade entfernter Adapter darf keinen Stop auslösen.
-    internal static string RouteDisplayName(uint route, Func<NetworkInterface[]> enumerate)
-    {
-        try
-        {
-            return enumerate().FirstOrDefault(n => n.Supports(NetworkInterfaceComponent.IPv4) &&
-                n.GetIPProperties().GetIPv4Properties()?.Index == route)?.Name ?? "unbekannt";
-        }
-        catch { return "unbekannt"; }
-    }
+    private static Task<T> AwaitReadOnlyWindowsAsync<T>(IAsyncOperation<T> operation,
+        TimeSpan timeout, string name, CancellationToken cancel) =>
+        AwaitReadOnlyAsync(operation.AsTask(), timeout, name, cancel);
 
-    private static async Task<T> AwaitReadOnlyWindowsAsync<T>(IAsyncOperation<T> operation,
-        TimeSpan timeout, string name)
+    internal static async Task<T> AwaitReadOnlyAsync<T>(Task<T> task,
+        TimeSpan timeout, string name, CancellationToken cancel)
     {
         // Späte Fehler beobachten. Der abgelaufene Lesevorgang darf keinen Start auslösen.
-        var task = operation.AsTask();
-        try { return await task.WaitAsync(timeout); }
-        catch (TimeoutException)
+        try
+        {
+            var value = await task.WaitAsync(timeout, cancel);
+            cancel.ThrowIfCancellationRequested();
+            return value;
+        }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
         {
             _ = task.ContinueWith(completed => _ = completed.Exception,
                 CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            if (error is OperationCanceledException) throw;
             throw new TimeoutException($"{name} dauerte länger als {timeout.TotalSeconds:0} Sekunden. Kein Hotspot gestartet; bitte Diagnose erneut ausführen.");
         }
     }
 
-    private BridgeStatus Status(string state, string detail, bool canStart, bool canStop, PnpNetworkAdapter? adapter = null)
+    private async Task<BridgeStatus> MissingAdapterAsync()
     {
-        adapter ??= SafeFindAdapter();
+        // Ein USB-Gerät ohne Treiber ist noch keine Netzwerkkarte.
+        var state = await Task.Run(DriverDetection.Inspect);
+        if (state == DriverState.Missing)
+            return Status("Treiber fehlt", "Windows erkennt die DWA-F18 am USB-Anschluss. Installiere den passenden Treiber und prüfe das Gerät erneut.",
+                false, false, missing: true) with { Adapter = "D-Link DWA-F18" };
+        if (state != DriverState.Absent)
+            return Status("Treiberproblem", "Prüfe die DWA-F18 im Geräte-Manager und schließe nur ein Gerät an.",
+                false, false, missing: true);
+        return Status("Dongle fehlt", "Keine präsente Netzwerkkarte mit USB\\VID_2001&PID_3323 gefunden.", false, false, missing: true);
+    }
+
+    private BridgeStatus Status(string state, string detail, bool canStart, bool canStop,
+        PnpNetworkAdapter? adapter = null, bool missing = false)
+    {
+        if (!missing) adapter ??= SafeFindAdapter();
         _lastDetail = detail;
         return new BridgeStatus(state, detail, adapter?.Name ?? "Nicht gefunden",
             adapter?.DeviceInstanceId ?? "–", adapter?.InterfaceGuid.ToString() ?? "–",

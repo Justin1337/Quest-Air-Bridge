@@ -4,6 +4,14 @@ namespace AirBridge.Core;
 
 internal static class StartOwnership
 {
+    // Nur ein laufender Übergang darf noch bestätigt werden. Nach einem
+    // beobachteten Aus könnte das nächste Ein bereits einer anderen App gehören.
+    internal static async Task<TetheringOperationalState> ConfirmTransitionAsync(
+        TetheringOperationalState first, Func<Task<TetheringOperationalState>> recheck) =>
+        first == TetheringOperationalState.InTransition
+            ? await recheck().ConfigureAwait(false)
+            : first;
+
     /// <summary>
     /// Windows hat keinen an die App gebundenen Sitzungstoken. Deshalb darf
     /// der beobachtete Zustand On allein nie zum Besitzbeweis werden: eine

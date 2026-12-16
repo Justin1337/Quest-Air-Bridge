@@ -157,7 +157,7 @@ internal static class ElevatedIcsProbe
             as string ?? throw new InvalidOperationException();
     }
 
-    private static bool IsLocalDirectory(string path)
+    internal static bool IsLocalDirectory(string path)
     {
         var directory = new DirectoryInfo(path);
         if (new DriveInfo(directory.Root.FullName).DriveType != DriveType.Fixed) return false;

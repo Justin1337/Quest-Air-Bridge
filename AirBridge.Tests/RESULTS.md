@@ -1,7 +1,12 @@
 # Testergebnisse
 
-## Desktop-App 0.4.3
+## Desktop-App 0.5.20
 
-Alle **19 Tests** mit `--hardware` sowie die WPF-Prüfungen in Deutsch und Englisch liefen erfolgreich. Eine getrennte, rein lesende Prüfung des Inno-Codes erkannte Version 0.4.2 in beiden Sprachen. Die Prüfung zur Aktualisierung von Verknüpfungen akzeptierte den vorhandenen Startmenüeintrag mit passendem Ziel und eine neue Verknüpfung. Bei einem abweichenden Ziel lehnte sie die Aktualisierung ab.
+Alle **31 Kerntests** einschließlich lesender Hardwareerkennung und die neun zusätzlichen Wächterfälle bestanden. Die WPF-Tests decken beide WLAN-Modi in Deutsch und Englisch ab.
 
-Der Vergleich des DWA-F18-Treibers im Windows-Treiberspeicher mit dem zuvor abgerufenen Paket ergab zehn identische SHA-256-Werte. SignTool bestätigte die Zugehörigkeit aller neun Nutzdateien zum signierten Katalog. Es erfolgte kein Treiberwechsel.
+- **Kurzmenü** · Bei Start, Stopp, wiederholtem Umschalten des Leistungsmodus, Autostart und Änderungen der Startansicht blieb das transparente Testfenster offen. Die Tests simulierten auch einen Speicherkonflikt, Escape und Fokusverlust. Wiederherstellen und Beenden schlossen das Menü.
+- **Treiber** · Die lesende Geräteprüfung ordnete der angeschlossenen DWA-F18 die installierte Version, die OEM-INF und die Netzwerkschnittstelle zu. Synthetische Fälle prüften die zweite Modellkennung im Paket, gleichzeitige Geräte, fehlende oder unklare Treiber sowie ältere, gleiche und neuere Versionen.
+- **Rücknahme** · Tests mit Beispieldateien prüften abgebrochene Übertragungen, fehlgeschlagene Exporte, veränderte Sicherungen, Wechsel des Geräts sowie die Rückkehr zur vorherigen Version oder zum Zustand ohne Treiberzuordnung.
+- **Unterbrochenes Update** · Bei Windows-Code 28 ohne Treiberzuordnung blieb die vorherige Version für dasselbe Gerät verfügbar. Eine erneute Installation konnte den Rücksetzpunkt nicht überschreiben. Ein bereits verbrauchter Rücksetzpunkt blieb bei einer späteren Zuordnung inaktiv.
+
+Die Tests ändern keine Windows-Treiber. Die echte Installation und die Rücknahme auf einem Gerät mit fehlendem oder älterem Treiber wurden damit nicht geprüft.

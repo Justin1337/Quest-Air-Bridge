@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AssemblyName>AirBridge.DriverInstall</AssemblyName>
+    <Product>Quest Air Bridge</Product>
+    <AssemblyTitle>Quest Air Bridge · DWA-F18</AssemblyTitle>
+    <ApplicationIcon>..\packaging\Assets\QuestAirBridge.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AirBridge.Core\AirBridge.Core.csproj" />
+  </ItemGroup>
+</Project>

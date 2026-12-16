@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>AirBridge.Quest3</AssemblyName>
-    <Version>0.4.3</Version>
+    <Version>0.5.20</Version>
     <ApplicationIcon>..\packaging\Assets\QuestAirBridge.ico</ApplicationIcon>
     <ApplicationManifest>App.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -15,6 +15,8 @@
     <Resource Include="..\packaging\Assets\QuestAirBridge.ico" Link="Assets\QuestAirBridge.ico" />
     <InternalsVisibleTo Include="AirBridge.UiTests" />
     <AssemblyMetadata Include="IcsHelperHash" Value="$(IcsHelperHash)" Condition="'$(IcsHelperHash)' != ''" />
+    <AssemblyMetadata Include="DriverHelperHash" Value="$(DriverHelperHash)" Condition="'$(DriverHelperHash)' != ''" />
     <ProjectReference Include="..\AirBridge.Core\AirBridge.Core.csproj" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
   </ItemGroup>
 </Project>

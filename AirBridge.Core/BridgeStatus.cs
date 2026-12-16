@@ -20,12 +20,14 @@ public sealed record BridgeStatus(
     // aus, ob der geprüfte Sender tatsächlich aktiv ist.
     public bool WifiActive { get; init; }
     public string? TrafficText { get; init; }
+    // Letzte Windows-Abfrage. Null bedeutet unbekannt, 0 bedeutet kein Gerät.
+    public uint? ClientCount { get; init; }
 
     // Eine Störung kann das Funksymbol ausschalten, obwohl die eigene
     // Sitzung weiterhin überwacht werden muss.
     public bool MonitorActive { get; init; }
 
-    // Windows bestätigt bereits „Aus“. Nur der Abschluss des alten
-    // Stop-Aufrufs fehlt noch, bevor ein neuer Start zulässig ist.
+    // Die Antwort eines alten Aufrufs fehlt noch, etwa bei bestätigt
+    // ausgeschaltetem Hotspot oder nach dem Standby. Nur weiter prüfen.
     public bool PendingShutdown { get; init; }
 }

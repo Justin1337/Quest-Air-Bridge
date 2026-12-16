@@ -2,7 +2,7 @@
 
 **Deutsch** · [Read in English](README.en.md)
 
-[Installation](#installation) · [WLAN einrichten](#wlan-einrichten) · [Menü](docs/images/menu.png) · [Treiber](docs/DRIVER.md#deutsch) · [Deinstallation](#deinstallation)
+[Installation](#installation) · [WLAN einrichten](#wlan-einrichten) · [QR-Code](#wlan-qr-code) · [Datenverlauf](#datenverlauf) · [Leistungsmodus](#leistungsmodus) · [Menü](docs/images/menu.png) · [Treiber](docs/DRIVER.md#deutsch) · [Deinstallation](#deinstallation)
 
 Quest Air Bridge baut unter Windows mit der D-Link DWA-F18 ein eigenes 5-GHz-WLAN für die Meta Quest auf. Der PC bleibt über seinen bisherigen LAN- oder WLAN-Adapter online. Für die Bildübertragung brauchst du zusätzlich eine Streaming-App auf dem PC und der Quest.
 
@@ -12,23 +12,24 @@ Quest Air Bridge baut unter Windows mit der D-Link DWA-F18 ein eigenes 5-GHz-WLA
 
 - Einen x64-PC mit Windows 11 ab 24H2, eine DWA-F18 mit funktionierendem Treiber und eine separate Internetverbindung. Der Modus für ältere Windows-Versionen ist experimentell.
 - Einen zweiten 5-GHz-WLAN-Adapter im PC, um das Signal zu prüfen. Dafür eignet sich auch die WLAN-Karte, über die der PC online ist. Bei Internet über LAN muss neben der DWA-F18 genau ein weiterer WLAN-Adapter erkennbar sein.
-- USB 3 ist keine Voraussetzung. Die Streaming-Leistung im USB-2.0-Modus ist noch ungetestet.
+- Auch ein USB-2.0-Anschluss ist möglich. Der verfügbare Durchsatz kann die Streaming-Qualität begrenzen.
 
 ## Installation
 
-Mit funktionierendem Treiber genügt das klassische Setup. Du brauchst weder ein Zertifikat noch PowerShell oder ein SDK. Das VR-Headset ist das gemeinsame Symbol für Setup, Programmdatei und Titelleiste.
+Aus dem Quellcode kannst du das [Windows-Setup bauen](BUILD.md). Es enthält die App und den Helfer zur Treiberinstallation. Für das fertige Setup brauchst du weder ein eigenes Zertifikat noch PowerShell oder ein SDK. Die zehn Realtek-Dateien sind separat erforderlich, falls der Treiber fehlt. [Treiberquellen und Rücknahme](docs/DRIVER.md#deutsch)
 
-1. Prüfe die Herkunft von `Quest-Air-Bridge-0.4.3-x64-Setup.exe` und vergleiche die SHA-256-Prüfsumme mit der veröffentlichten Angabe. Das Setup ist unsigniert. Falls Windows SmartScreen den Start blockiert, brich ab.
+1. Prüfe die Herkunft und die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.20-x64-Setup.exe`. Das Setup ist unsigniert. Falls Windows SmartScreen den Start blockiert, brich ab.
 2. Öffne das Setup per Doppelklick und bestätige die Windows-Administratorabfrage. Wähle für die App einen neuen oder leeren Ordner auf einer lokalen Festplatte oder SSD. Netzlaufwerke, Laufwerkswurzeln und umgeleitete Ordner sind ausgeschlossen. Ein Desktop-Symbol ist optional.
 3. Öffne **Quest Air Bridge (Desktop)** im Startmenü. Die App läuft mit normalen Benutzerrechten. Deutsch ist voreingestellt. **EN** und **DE** wechseln die Sprache.
+4. **Falls der Treiber fehlt oder veraltet ist**, schließe genau eine DWA-F18 an und wähle **☰ → Treiberhilfe → Treiber installieren …**. Die App prüft die installierte Version. Sie bietet Realtek `1.27.831.2023` nur bei fehlendem oder älterem Treiber an. Bestätige die Installation in der App und anschließend die Windows-Administratorabfrage. [Treiberanleitung](docs/DRIVER.md#deutsch)
 
-Der Helfer für die Freigabeprüfung und das Deinstallationsprogramm bleiben immer unter `%ProgramFiles%\Quest Air Bridge Desktop`. Das alte **Q** im Startmenü gehört zur separaten MSIX-Version `0.3.0`. Schließe sie und öffne **Quest Air Bridge (Desktop)** mit dem VR-Headset.
+Die Helfer für Treiberinstallation und Freigabeprüfung sowie das Deinstallationsprogramm liegen unter `%ProgramFiles%\Quest Air Bridge Desktop`. Falls du zwei Startmenüeinträge siehst, wähle den mit dem VR-Headset.
 
 ### Bestehende Installation ändern
 
-Stoppe die Sitzung, schließe die App und öffne das Setup erneut. Der Assistent erkennt die klassischen Versionen 0.4.0 bis 0.4.3 und bietet drei Möglichkeiten.
+Stoppe die Sitzung, schließe die App und öffne das Setup erneut. Für die Desktop-Versionen 0.4.0 bis 0.4.3 und 0.5.0 bis 0.5.20 bietet der Assistent drei Möglichkeiten.
 
-- **Aktualisieren oder reparieren** behält den bisherigen Installationsordner bei. Das Setup aktualisiert passende Verknüpfungen im Startmenü und bei gewähltem Desktop-Symbol auch auf dem Desktop. Beide verwenden eine eigene Symboldatei.
+- **Aktualisieren oder reparieren** behält den bisherigen Installationsordner bei. Das Setup aktualisiert passende Verknüpfungen im Startmenü und bei gewähltem Desktop-Symbol auch auf dem Desktop. Beide verwenden `QuestAirBridge-Headset.ico`.
 - **Installationsordner wechseln** lässt dich zuerst einen neuen Ordner wählen. Bestätige den Wechsel und anschließend die reguläre Deinstallation. Danach installiert der Assistent die App am neuen Ort.
 - **Deinstallieren** entfernt die klassische Version ohne Neuinstallation.
 
@@ -36,31 +37,98 @@ Stoppe die Sitzung, schließe die App und öffne das Setup erneut. Der Assistent
 
 **Windows 11 ab 24H2** · Schließe die DWA-F18 an und wähle in der App einen eindeutigen WLAN-Namen und ein Passwort für diese Sitzung. Die App speichert das Passwort nicht in einer Datei. **Kopieren** legt es in die Windows-Zwischenablage.
 
-**Ältere Windows-Versionen ab Windows 10 Version 2004 (x64)** · Der Kompatibilitätsmodus ist ungetestet. Öffne über den Link in der App **Mobiler Hotspot** in den Windows-Einstellungen. Lass den Hotspot ausgeschaltet. Lege Namen und Passwort fest und wähle als Netzwerkband **5 GHz**. Gib in der App exakt denselben Namen ein. Verwende auf der Quest das Windows-Hotspotpasswort. Die App liest es nicht aus und überschreibt das Profil nicht. Wenn Windows das Funkband nicht festlegen oder melden kann, ist dieser Modus nicht nutzbar.
+Mit **Passwort zeigen** kannst du das Passwort ablesen. **Esc** verdeckt es sofort. Das passiert auch nach einer Minute ohne Eingabe, beim Kopieren, beim Öffnen des Menüs und beim Fenster- oder Sprachwechsel. Während die Air Bridge läuft, kannst du den Namen und das eingeblendete Passwort markieren. Änderungen sind nach dem Stoppen wieder möglich.
+
+**Ältere Windows-Versionen ab Windows 10 Version 2004 (x64)** · Öffne im Kompatibilitätsmodus über den Link in der App **Mobiler Hotspot** in den Windows-Einstellungen. Lass den Hotspot ausgeschaltet. Lege Namen und Passwort fest und wähle als Netzwerkband **5 GHz**. Gib in der App exakt denselben Namen ein. Verwende auf der Quest das Windows-Hotspotpasswort. Die App liest es nicht aus und überschreibt das Profil nicht. Wenn Windows das Funkband nicht festlegen oder melden kann, ist dieser Modus nicht nutzbar.
 
 1. Wähle **Starten**. Das WLAN-Symbol ist im Ruhezustand und beim Start **rot**. Es wird **grün**, sobald die App die DWA-F18 als Sender und das 5-GHz-Signal bestätigt hat.
-2. Verbinde die Quest mit dem angezeigten WLAN. Prüfe, ob sie eine IP-Adresse erhält und den PC lokal erreicht. Öffne dann die Streaming-App.
-3. Während der Sitzung zeigt **↑** die gesendete und **↓** die empfangene Datenrate der Hotspot-Schnittstelle am PC in Mbit/s. Die Werte sagen nichts über die Latenz oder den Durchsatz bis zur Quest aus.
+2. Wähle auf der Quest das angezeigte WLAN und gib das Passwort ein oder nutze den [QR-Code](#wlan-qr-code). Prüfe, ob sie eine IP-Adresse erhält und den PC lokal erreicht. Öffne dann die Streaming-App.
+3. Öffne bei Bedarf den [Datenverlauf](#datenverlauf), um die Sende- und Empfangsraten des PCs zu sehen.
 4. Wähle **Stoppen**, wenn du fertig bist.
 
+**Stoppen** funktioniert auch während der Startvorbereitung und bei **Erneut prüfen**. Wenn Windows den Start bereits bearbeitet, wartet die App auf die Antwort und beendet nur eine bestätigte eigene Sitzung. Lass das Fenster dafür geöffnet.
+
 ![Der PC bleibt online und nutzt die DWA-F18 für das WLAN zur Quest](docs/images/netzwerk-schema.svg)
+
+**Vor dem Standby** möglichst **Stoppen** wählen. Geht der PC während des Betriebs in den Standby, blendet die App den QR-Code und die Datenrate aus und fordert die Rücknahme des Leistungsmodus an. Beim Aufwachen prüft sie die Verbindung neu. Ein noch aktiver Hotspot kann inzwischen zu einer anderen App gehören. Bei **Hotspot unklar** prüfe **Windows-Einstellungen → Netzwerk und Internet → Mobiler Hotspot**. Wenn der Hotspot aus ist, wähle **Erneut prüfen**.
+
+## WLAN-QR-Code
+
+Ab Windows 11 24H2 kannst du bei einer aktiven, von der App gestarteten Sitzung **☰ → WLAN-QR-Code** wählen. Scanne den Code mit einem Gerät, das WLAN-QR-Codes unterstützt. Ohne Scanner oder im Kompatibilitätsmodus wählst du das WLAN auf der Quest und gibst das Passwort manuell ein.
+
+Halte den gesamten Code samt weißem Rand im Kamerabild. Falls der Scanner ihn nicht erkennt, vergrößere das App-Fenster. Der Code passt sich der Fenstergröße und der Skalierung des Monitors an.
+
+WLAN-Namen dürfen bis zu 32 Byte lang sein. Umlaute und Emoji benötigen mehrere Byte pro Zeichen. Der QR-Code kennzeichnet solche Namen als UTF-8. Prüfe vor dem Verbinden, ob der Scanner den angezeigten Namen richtig übernommen hat.
+
+**Der Code enthält dein WLAN-Passwort.** Die App erzeugt ihn lokal im Arbeitsspeicher und sendet ihn nicht übers Netzwerk. Er verschwindet nach 60 Sekunden, beim Fensterwechsel oder am Sitzungsende. Mit **Code ausblenden** schließt du ihn sofort.
+
+## Datenverlauf
+
+**☰ → Datenverlauf** ist verfügbar, sobald die App die aktive Sitzung bestätigt hat. **↑ PC sendet** und **↓ PC empfängt** zeigen die Datenraten in Mbit/s für alle Geräte am Hotspot zusammen.
+
+- Die große Zahl zeigt die aktuelle Datenrate aus dem letzten Messintervall.
+- **Ø** zeigt den Durchschnitt aus bis zu 15 Messintervallen. Längere Intervalle zählen entsprechend stärker.
+- **Geräte** zeigt die zuletzt bekannte Anzahl verbundener Geräte. Die App fragt sie etwa alle 20 Sekunden ab.
+
+**Gelbe Bereiche** markieren Messlücken. Wenn Windows vorübergehend keine Zähler liefert, zeigt die App einen Strich, bis wieder zwei gültige Werte vorliegen. Diese Zeit zählt nicht zum Durchschnitt. Gemessene Nullwerte zählen mit.
+
+Bleibt eine Messung länger als zehn Sekunden aus, blendet die App die alte Datenrate und den Verlauf aus. Die Messpause allein schaltet den Hotspot nicht ab. Nach einer solchen Pause oder einem Senderwechsel beginnt der Verlauf neu.
+
+Wenn beim letzten Abgleich kein Gerät verbunden war, erinnert dich die App an die WLAN-Auswahl auf der Quest. Bei verbundenen Geräten meldet sie eine Datenpause ab sechs Sekunden über mehrere Messungen. Die Sitzung läuft weiter.
+
+Die Anzeige nutzt die vorhandenen Zähler der Hotspot-Schnittstelle. Sie löst keine zusätzlichen Pings oder WLAN-Scans aus und berechnet keine Latenz. [Vorschau mit Beispieldaten](docs/images/traffic.png)
+
+## Kurzmenü und Autostart
+
+Minimiere das Fenster und klicke auf das **Headset-Symbol** neben der Windows-Uhr. Falls es ausgeblendet ist, klicke zuerst auf den Pfeil neben der Uhr. Bei offenem Hauptfenster holt das Symbol die App nach vorn.
+
+Du kannst im Kurzmenü mehrere Einstellungen nacheinander ändern und die Air Bridge starten oder stoppen. Ein Klick außerhalb, **Esc** oder **Fenster wiederherstellen** schließt das Menü.
+
+![Kurzmenü bei aktiver Air Bridge und minimiertem Fenster](docs/images/tray.png)
+
+Im Kurzmenü und beim Zeigen auf das Headset siehst du die zuletzt bestätigte Gerätezahl. Die App aktualisiert sie bei der regulären Verbindungsprüfung, normalerweise alle 20 Sekunden. **0 Geräte** bedeutet, dass niemand verbunden ist. **Geräte –** bedeutet, dass Windows keine Zahl geliefert hat. Bei einem Signalverlust verschwindet die Zahl bis zur erneuten Bestätigung.
+
+- **Minimieren** blendet das Hauptfenster aus. Die Verbindung und die Messung der Datenrate laufen weiter. **Fenster wiederherstellen**, ein Doppelklick auf das Headset oder das erneute Öffnen der App holt das Fenster mit dem neuesten Messwert zurück. Ist ein Monitor inzwischen getrennt, prüft die App, ob du die Titelleiste noch erreichen kannst.
+- **Mit Windows starten** ist anfangs aus und gilt für dein Benutzerkonto. Wähle **Normal** oder **Minimiert**. Beim Aus- und Wiedereinschalten bleibt die Wahl erhalten. Die Anmeldung startet nur die App. Hotspot und Leistungsmodus schaltest du selbst ein.
+- **Wenn die Taskleiste noch lädt**, wartet die App beim minimierten Start einige Sekunden auf das Headset-Symbol. Bleibt es unerreichbar, erscheint das Hauptfenster, ohne den Fokus vom Spiel zu holen.
+- **Stoppen und beenden** und das **×** beenden die eigene Sitzung. Falls Windows den Stopp nicht bestätigt, erscheint das Hauptfenster zur Kontrolle.
+
+Mit **Tab** wechselst du im Kurzmenü zwischen den Einträgen. Die **Leertaste** betätigt den markierten Schalter. **Esc** schließt nur das Kurzmenü. Ist der Autostart nicht lesbar oder durch eine andere Installation belegt, zeigt das Menü einen Hinweis und lässt den Eintrag unverändert. Prüfe nach einem Wechsel des Installationsordners, ob du **Mit Windows starten** wieder einschalten musst.
+
+## Leistungsmodus
+
+**Leistungsmodus** ist standardmäßig aus. Der Schalter im Kurzmenü und unter **☰** wirkt sofort, auch vor dem WLAN-Start. Der Stromverbrauch kann steigen.
+
+Kann Windows den Sender kurzzeitig nicht bestätigen, wechselt das WLAN-Symbol auf Rot. QR-Code und Datenrate verschwinden. Bestätigt die anschließende Prüfung die laufende Sitzung, bleibt der Leistungsmodus eingeschaltet. Andernfalls stellt die App die vorherigen Einstellungen wieder her. Du kannst den Modus auch während der Prüfung ausschalten.
+
+- **Energieplan** · Im Netzbetrieb kann die App einen bereits vorhandenen Plan **Ultimative Leistung** aktivieren. Wenn du das Netzteil abziehst, nimmt die App ihren Planwechsel bei der nächsten Prüfung zurück. Möchtest du den Plan nach dem Einstecken wieder nutzen, schalte den Leistungsmodus aus und erneut ein.
+- **Planstatus** · Unter **☰ → Leistungsmodus** siehst du, ob der Plan aktiv ist. Du kannst den Hinweis auch im Kurzmenü lesen, wenn du den Mauszeiger über den Schalter bewegst. Die App unterscheidet zwischen fehlender Netzstrombestätigung, einem fehlenden passenden Plan, einem Wechsel außerhalb der App und einem Fehler beim Lesen oder Umschalten. Eine eigene Planwahl in Windows bleibt erhalten.
+- **Prioritäten** · Die App kann Steam, SteamVR, den Meta-VR-Server, Virtual Desktop Streamer und ALVR Dashboard bevorzugen. Das gilt auch für Spiele aus `steamapps\common`, die im Vordergrund laufen. Im Hintergrund kann sie die Priorität von Steam WebHelper, Epic WebHelper und OneDrive Standalone Updater senken. Sie verwendet keine Echtzeitpriorität und garantiert keine bestimmte Latenz. [Programmliste und Auswahlregeln](AirBridge.Core/PerformanceTuning.cs)
+
+Etwa alle acht Sekunden prüft die App, welches Fenster aktiv ist. Wechselst du vom Spiel zu einer anderen App, gibt sie die erhöhte Spielpriorität beim nächsten Durchlauf wieder frei. Die Streaming-Programme bleiben bevorzugt. Eine zwischenzeitlich von dir geänderte Priorität behält die App für diesen Prozess bei.
+
+Beim Ausschalten, Stoppen und Schließen stellt ein separater Prozess die ursprünglichen Einstellungen wieder her. Ein orangefarbener Hinweis erscheint nur bei offener Rücknahme. Klicke dann erneut auf den Schalter, um die Rücknahme zu wiederholen. Die App versucht es auch beim nächsten Start. Nach erfolgreicher Rücknahme kannst du den Modus wieder einschalten.
 
 ## Hilfe und Details
 
 Öffne das [Menü](docs/images/menu.png) über **☰**. **Probleme erkennen** zeigt mögliche Ursachen und Lösungsschritte. Die Diagnose ändert weder Netzwerk, Firewall, Freigaben, Dienste noch Treiber. Für die Prüfung bestehender Internetfreigaben (ICS) kann Windows beim Start oder bei der Diagnose separat Administratorrechte anfordern.
 
-Mit **Tab** wechselst du zwischen den Bedienelementen. Am Menüknopf zeigt ein weißer Rahmen den Tastaturfokus an. Nach einem Mausklick verschwindet er.
+Mit **☰ → Probleme erkennen → Kurzbericht** öffnest du die [Vorschau](docs/images/report.png). Sie enthält die App-Version und vorformulierte, anonymisierte Befunde. Kennungen, WLAN-Namen, Adressen und Rohmeldungen bleiben außen vor. Erst mit **Kopieren** legst du den Bericht in die Windows-Zwischenablage. Die App versendet ihn nicht automatisch.
 
-- **Treiber** · Behalte einen funktionierenden Treiber. Falls er fehlt, prüfe **Optionale Windows-Updates**. **Treiber herunterladen …** lädt nach deiner Bestätigung zehn Dateien aus einem festgelegten GitHub-Stand von AlanBacker. Die App prüft Größe und SHA-256 vor dem Speichern. Die [Installation im Geräte-Manager](docs/DRIVER.md#deutsch) erfolgt manuell.
+Mit **Tab** wechselst du zwischen den sichtbaren Bedienelementen. **Esc** schließt zuerst den QR-Code oder Datenverlauf und danach das Menü. Am Menüknopf zeigt ein weißer Rahmen den Tastaturfokus an. Nach einem Mausklick verschwindet er.
+
+- **Treiberhilfe** · Stoppe die Air Bridge vor der [Treiberinstallation](docs/DRIVER.md#deutsch). Die App sucht das Paket im App-Ordner und im Windows-Treiberspeicher. Alternativ kannst du einen lokalen Ordner auswählen oder dem Download aus diesem GitHub-Projekt zustimmen. Ist das Paket dort nicht verfügbar, prüfe **Optionale Windows-Updates**. **Ordner prüfen …** kontrolliert alle zehn Dateien, ohne etwas zu ändern.
+- **[Treiber zurücksetzen](docs/DRIVER.md#treiber-zurücksetzen)** · Vor einem Update sichert die App den bisherigen Treiber. Meldet Windows nach einem abgebrochenen Update Code 28 und ist der DWA-F18 kein Treiber mehr zugewiesen, wähle zuerst **☰ → Treiberhilfe → Zurücksetzen …**. War schon vor der Erstinstallation kein Treiber zugewiesen, löst die Rücknahme nur die Zuordnung. Windows kann den Treiber erneut zuweisen.
 - **WLAN-Zugriff** · [Windows kann die Standortfreigabe verlangen](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes), weil WLAN-Daten Rückschlüsse auf den Standort erlauben. Die App fragt keine Koordinaten ab.
-- **PC-Internet** · Die App prüft die Route zu `1.1.1.1` sowie DNS und HTTPS für `www.microsoft.com`. Bei einem Routenwechsel oder einer fehlgeschlagenen Prüfung versucht sie, ihre eigene Sitzung zu beenden. Auch eine blockierte Testadresse kann einen Stopp auslösen.
+- **Hotspot schaltet sich in Pausen aus** · Öffne **Probleme erkennen**, solange die Air Bridge aktiv und kein Gerät verbunden ist. Wenn Windows die Einstellung meldet, siehst du, ob die [automatische Abschaltung](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager.isnoconnectionstimeoutenabled?view=winrt-26100) eingeschaltet ist. Windows kann den Hotspot fünf Minuten nach dem Trennen des letzten Geräts ausschalten. Die App ändert diese Einstellung nicht.
+- **PC-Internet** · Die App prüft die Route zu `1.1.1.1` sowie DNS und HTTPS für `www.microsoft.com`. Bei einer vorübergehenden DNS- oder HTTPS-Störung prüft sie während der Sitzung einmal kurz nach, sofern Route und Sender unverändert sind. Bei einem Routenwechsel oder anhaltendem Fehler versucht sie, die eigene Sitzung zu beenden.
 
 ## Deinstallation
 
-Wähle **Stoppen** und schließe die App. Du kannst **Quest Air Bridge 0.4.3 (x64)** auch über **Windows-Einstellungen → Apps → Installierte Apps** entfernen. Auf Windows 10 heißt die Liste **Apps & Features**.
+Wähle **Stoppen** und schließe die App. Du kannst **Quest Air Bridge 0.5.20 (x64)** auch über **Windows-Einstellungen → Apps → Installierte Apps** entfernen. Auf Windows 10 heißt die Liste **Apps & Features**. Der installierte DWA-F18-Treiber und die lokale Treibersicherung bleiben erhalten.
 
 ## Herkunft und Lizenz
 
 Als technische Referenz diente [VR-AirBridge-Hotspot von AlanBacker](https://github.com/AlanBacker/VR-AirBridge-Hotspot). Das [Originalsetup v1.0.4](https://github.com/AlanBacker/VR-AirBridge-Hotspot/releases/tag/v1.0.4) installiert das ursprüngliche Projekt. [UPSTREAM.md](UPSTREAM.md) dokumentiert Herkunft und Lizenz.
 
-[MIT-Lizenz](LICENSE) · [Build](BUILD.md)
+[MIT-Lizenz](LICENSE) · [Drittanbieterhinweise](THIRD-PARTY-NOTICES.txt) · [Build](BUILD.md)

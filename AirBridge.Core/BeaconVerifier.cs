@@ -34,7 +34,7 @@ internal sealed class BeaconVerifier
     }
 
     internal static async Task<BeaconVerifier> PrepareAsync(IReadOnlyList<WiFiAdapter> adapters,
-        Guid? upstreamGuid, Guid targetGuid, string ssid)
+        Guid? upstreamGuid, Guid targetGuid, string ssid, CancellationToken cancel = default)
     {
         try
         {
@@ -44,7 +44,8 @@ internal sealed class BeaconVerifier
                 return new("Für die Funkprüfung fehlt ein eindeutig zugeordneter zweiter WLAN-Adapter.");
 
             var receiver = adapters[index];
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
             var began = DateTime.UtcNow.ToFileTimeUtc();
             var before = await ScanAsync(receiver, ids[index], ssid, timeout.Token);
             if (before is null)
@@ -76,7 +77,7 @@ internal sealed class BeaconVerifier
         return candidates.Length == 1 ? candidates[0] : -1;
     }
 
-    internal async Task<BeaconResult> VerifyAsync(long startTime)
+    internal async Task<BeaconResult> VerifyAsync(long startTime, CancellationToken cancel = default)
     {
         if (_receiver is null) return new(BeaconState.Unknown, Detail);
         try
@@ -86,7 +87,9 @@ internal sealed class BeaconVerifier
             // Der WinRT-Abschluss kann ausbleiben, obwohl Windows den
             // Empfang bereits meldet. Der Windows-WLAN-Dienst stellt die
             // BSS-Daten unabhängig vom Abschluss dieser Aufgabe bereit.
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(12));
+            cancel.ThrowIfCancellationRequested();
             var scan = _receiver.ScanAsync().AsTask();
             _ = scan.ContinueWith(done => _ = done.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);

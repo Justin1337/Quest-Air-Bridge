@@ -12,7 +12,7 @@ public partial class MainWindow
     private const string Preference = "Language";
     private readonly ResourceDictionary _labels = new();
 
-    // Nur die Sprachwahl bleibt erhalten; Passwörter werden nicht geschrieben.
+    // Die Sprache wird unabhängig vom Autostart gespeichert.
     private void InitializeLanguage(bool? choice)
     {
         Resources.MergedDictionaries.Add(_labels);
@@ -33,11 +33,18 @@ public partial class MainWindow
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "QuestAirBridge", "language.txt");
 
-    private void Language_Click(object sender, RoutedEventArgs e)
+    internal Action<bool> SaveLanguage { get; set; } = WriteLanguagePreference;
+
+    private void Language_Checked(object sender, RoutedEventArgs e)
     {
         bool english = sender == EnglishOption;
         if (_english == english) return;
         SetLanguage(english);
+        SaveLanguage(english);
+    }
+
+    private static void WriteLanguagePreference(bool english)
+    {
         try { ApplicationData.Current.LocalSettings.Values[Preference] = english ? "en" : "de"; }
         catch (Exception)
         {
@@ -52,6 +59,7 @@ public partial class MainWindow
 
     internal void SetLanguage(bool english)
     {
+        HidePassword();
         _english = english;
         _shownRadioState = null;
         var file = english ? "English" : "Deutsch";
@@ -61,7 +69,9 @@ public partial class MainWindow
         GermanOption.IsChecked = !english;
         Window_StateChanged(this, EventArgs.Empty);
         // Nur den zuletzt ermittelten Zustand neu zeichnen. Kein Netzaufruf.
-        if (_lastStatus is not null) Render(_lastStatus);
+        if (_lastStatus is not null) DisplayStatus(_lastStatus, translating: true);
+        if (_inputError is { } key) ShowInputError(key);
+        UpdateTray();
     }
 
     private string T(string german, string english) => _english ? english : german;

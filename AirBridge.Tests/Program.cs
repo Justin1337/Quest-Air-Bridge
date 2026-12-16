@@ -7,6 +7,30 @@ using Windows.Networking.NetworkOperators;
 // Kleiner Testläufer ohne fremde Testpakete. Die normalen Fälle prüfen die
 // Hardwarekennung; --hardware ergänzt eine lesende Integration mit SetupAPI,
 // Registry und der tatsächlichen Windows-Netzwerkschnittstellenliste.
+if (GuardCases.TryRunChild(args, out var guardCode)) return guardCode;
+if (args is ["--verify-driver", var source])
+    return DriverSource.IsVerifiedAsync(source, CancellationToken.None).GetAwaiter().GetResult() ? 0 : 1;
+if (args is ["--test-driver-transfer", var folder])
+{
+    DriverSourceCases.TransferAsync(folder).GetAwaiter().GetResult();
+    Console.WriteLine("Alle zehn Dateien über die lokale Testverbindung verifiziert und temporäre Kopie entfernt.");
+    return 0;
+}
+if (args is ["--stage-driver", var localDriver, var parent])
+{
+    // Nur ein frisches Ziel und die bereits geprüften Bytes in das optionale Setup übernehmen.
+    var package = DriverSource.CopyLocalAsync(localDriver, parent, CancellationToken.None).GetAwaiter().GetResult();
+    Directory.Move(package, Path.Combine(parent, DriverSource.PackageFolder));
+    return 0;
+}
+// Zweiter Durchlauf mit dem Windows-GUI-Subsystem, wie bei der WPF-App.
+if (args is ["--guard-window-test"])
+{
+    try { GuardCases.Run(); return 0; }
+    catch { return 1; }
+}
+if (args is ["--benchmark"]) return TrafficBenchmark.Run();
+if (args is ["--process-benchmark"]) return ProcessBenchmark.Run();
 if (args.Length == 3 && args[0] == "--ipc-child")
 {
     using var client = new NamedPipeClientStream(".", args[1], PipeDirection.Out);
@@ -22,12 +46,24 @@ var hardware = args.Contains("--hardware", StringComparer.OrdinalIgnoreCase);
 var tests = new List<(string Name, Action Run)>
 {
     ("DWA-F18-Hardwarekennung und Grenzfälle", HardwareIdCases),
+    ("Treiberinstallation nur bei eindeutiger DWA-F18 mit fehlendem oder älterem Treiber", DriverDetectionCases),
     ("Datenrate nur für dieselbe laufende Sitzung", TrafficCases),
+    ("Zeitgewichteter Verlauf und Messlücken", TrafficHistoryCases.Run),
+    ("Leistungsmodus und Wiederherstellung mit Testdaten", PerformanceCases.Run),
+    ("Energieplan bei Netzwechsel, externer Wahl und Fehlern", PerformanceCases.PlanDecisions),
+    ("Wiederanlauf der Rücknahme an 64 Unterbrechungspunkten", PerformanceResumeCases.Run),
+    ("Lesende Prozessauswahl und Zuordnung", ProcessBenchmark.Check),
+    ("Sitzungswächter bei Stopp und Prozessabbruch", GuardCases.Run),
     ("VPN-Hinweis und geschützter Installationspfad", TroubleshootingCases),
     ("Ordnerwahl für GUI und fester Pfad für Admin-Helfer", InstallLocationCases),
-    ("Abweichenden Treiberdownload vor dem Speichern verwerfen", DriverSourceCases.Run),
+    ("Treiberpaket, Übertragung, Sicherung und Rücknahme", DriverSourceCases.Run),
     ("Englische Statusmeldungen und unveränderte Gerätedaten", BridgeTextCases.Run),
     ("Senderverlust, Internetanzeige und verspätete Abschlüsse", LifecycleCases.Run),
+    ("Routenname, Rückfall und VPN-Diagnose", RouteCases.Run),
+    ("Start abbrechen und verspätete Windows-Antworten zuordnen", StartCancellationCases.Run),
+    ("Standby trennt Sitzungsaufträge und Datenverlauf", SessionContinuityCases.Run),
+    ("Kurzbericht enthält nur vorgegebene Befunde", DiagnosticReportCases.Run),
+    ("Hotspot ohne Geräte und automatische Abschaltung", DiagnosticReportCases.EmptyHotspot),
     ("Kompatibilitätsmodus akzeptiert nur den bestätigten 5-GHz-Namen", ProfileCases),
     ("WinRT-Adapterwahl nur über eindeutige PnP-GUID", UniqueGuidSelection),
     ("Funkprüfung nutzt ausschließlich einen eindeutigen zweiten Adapter", BeaconReceiverCases),
@@ -115,14 +151,25 @@ static void NativeReceptionCases()
 static void TrafficCases()
 {
     var id = Guid.NewGuid();
-    var first = new BridgeController.TrafficSample(id, 1, 200, 300);
-    var next = new BridgeController.TrafficSample(id, 1 + Stopwatch.Frequency, 1_000_200, 500_300);
-    var text = next.WithRate(first).Text?.Replace(',', '.');
+    var session = new BridgeController();
+    void Next() => session.RecordTraffic(id, 1 + Stopwatch.Frequency, 1_000_200, 500_300);
+    session.RecordTraffic(id, 1, 200, 300);
+    Next();
+    var first = session.ReadTraffic();
+    var text = first?.Replace(',', '.');
     Require(text == "↑ 8.0 Mbit/s    ↓ 4.0 Mbit/s", $"Unerwartete Datenrate {text}");
-    Require(next.WithRate(null).Text is null && next.WithRate(first with { Sender = Guid.NewGuid() }).Text is null,
-        "Kein Vergleich über Sendergrenzen");
-    Require(next.WithRate(first with { Sent = long.MaxValue }).Text is null &&
-        next.WithRate(next).Text is null, "Reset oder gleichzeitige Zähler");
+    Require(ReferenceEquals(first, session.ReadTraffic()), "Identisches Intervall doppelt formatiert");
+    session.ResetTraffic();
+    Next();
+    Next();
+    Require(session.ReadTraffic() is null, "Kein Wert ohne Zeitdifferenz");
+    session.RecordTraffic(Guid.NewGuid(), 1, 200, 300);
+    Next();
+    Require(session.ReadTraffic() is null, "Kein Vergleich über Sendergrenzen");
+    session.ResetTraffic();
+    session.RecordTraffic(id, 1, long.MaxValue, 300);
+    Next();
+    Require(session.ReadTraffic() is null, "Zählerreset");
 }
 
 static void TroubleshootingCases()
@@ -163,6 +210,7 @@ static void HardwareIdCases()
     };
     var rejected = new[]
     {
+        @"USB\VID_2001&PID_3321",
         @"USB\VID_2001&PID_3324",
         @"USB\VID_2002&PID_3323",
         @"USB\VID_2001&PID_33230",
@@ -175,12 +223,103 @@ static void HardwareIdCases()
         Require(!PnpNetworkAdapter.IsMatchingUsbId(id), "Eine fremde Kennung wurde akzeptiert.");
 }
 
+static void DriverDetectionCases()
+{
+    const string id = @"USB\VID_2001&PID_3323";
+    const string instance = id + @"\test";
+    const string ids = id + "&REV_0001\0" + id + "\0\0";
+    const uint problem = 0x400, started = 8;
+    static IEnumerable<DriverTarget> Interrupted()
+    {
+        yield return new("test", new(DriverState.Missing, null), null);
+        throw new InvalidOperationException();
+    }
+
+    DriverInfo Read(DriverState state, string? version) => DriverDetection.Read(
+        [DriverDetection.Resolve(instance, state, true, version, "oem2.inf")], out _);
+    Require(DriverDetection.Read([], out var absent).State == DriverState.Absent && absent is null,
+        "Kein angeschlossenes Gerät.");
+    var missing = DriverDetection.Resolve(instance, DriverState.Missing, false, null, null);
+    Require(missing.Info.CanInstall && missing.Info.Installed is null && missing.InfName is null,
+        "Fehlender Treiber erhält keine fremde Version.");
+    Require(DriverDetection.Read([missing, missing with { InstanceId = "test2" }], out var multiple)
+        .State == DriverState.Multiple && multiple is null, "Zwei Geräte dürfen keine Installation erlauben.");
+    Require(DriverDetection.Read(Interrupted(), out var partial).State == DriverState.Unknown && partial is null,
+        "Abgebrochene Geräteabfrage.");
+    var current = DriverSource.Version.ToString();
+    var bound = DriverDetection.Resolve(instance, DriverState.Ready, true, current, "OEM42.INF");
+    Require(DriverDetection.Read([bound], out var single).State == DriverState.Ready && single == bound &&
+        bound.InfName == "oem42.inf", "Exakte INF-Zuordnung.");
+    foreach (var state in new[] { DriverState.Missing, DriverState.OtherProblem })
+    {
+        var failed = DriverDetection.Resolve(instance, state, true, current, "oem42.inf");
+        Require(failed.Info.State == DriverState.OtherProblem && !failed.Info.CanInstall &&
+            failed.Info.Installed == DriverSource.Version && failed.InfName == "oem42.inf",
+            "Ein Treibereintrag trotz Startfehler ist keine Erstinstallation.");
+    }
+    foreach (var inf in new string?[] { null, "", "oem.inf", "oem1.inf.bak", @"..\oem2.inf", "oem1a.inf", "oem٢.inf" })
+    {
+        var invalid = DriverDetection.Resolve(instance, DriverState.Ready, true, "1.0.0.0", inf);
+        Require(invalid.InfName is null && !invalid.Info.CanInstall, "Unklare INF sperrt Update.");
+    }
+    Require(!DriverDetection.Resolve(instance, DriverState.Ready, false, "1.0.0.0", "oem2.inf").Info.CanInstall,
+        "Keine Aktualisierung ohne Gerätezuordnung.");
+    // Nur die Entscheidungsfunktion prüfen. Keine Treiberänderung aus dem Test heraus.
+    Require(PnpNetworkAdapter.CanRemoveBinding(bound, instance) &&
+        !PnpNetworkAdapter.CanRemoveBinding(bound, id + @"\test2") &&
+        !PnpNetworkAdapter.CanRemoveBinding(bound with { InfName = null }, instance) &&
+        !PnpNetworkAdapter.CanRemoveBinding(bound with { Info = new(DriverState.Ready, new Version(1, 0, 0, 0)) }, instance) &&
+        !PnpNetworkAdapter.CanRemoveBinding(missing, instance), "Rücknahme auf dieselbe Instanz und Version begrenzen.");
+    foreach (var state in new[] { DriverState.Disabled, DriverState.Unknown, DriverState.OtherProblem })
+        Require(!Read(state, "1.1.1.1").CanInstall, "Keine Installation bei unklarem oder deaktiviertem Gerät.");
+    foreach (var (value, update) in new[] { ("1.27.831.2022", true), ("1.9.999.9999", true),
+        ("1.27.831.2023", false), ("1.27.831.2024", false), ("1.27.1000.1", false), ("2.0.0.0", false) })
+    {
+        var info = Read(DriverState.Ready, value);
+        Require(info.Installed == Version.Parse(value) && info.CanInstall == update,
+            "Vierstellige Treiberversion numerisch vergleichen.");
+    }
+    foreach (var value in new string?[] { null, "", "1.0", "1.27.831", "1.2.3.4.5", "1.2.3.4 (Realtek)",
+        "1. 2.3.4", "1.2.3.+4", "1.2.3.65536", "1.2.3.4\0" })
+    {
+        var info = Read(DriverState.Ready, value);
+        Require(info is { State: DriverState.Ready, Installed: null, CanInstall: false },
+            "Unklare Version sperrt das Update.");
+    }
+
+    DriverState Status(uint flags, uint code, bool network = false) =>
+        PnpNetworkAdapter.ClassifyUsb(instance, ids, flags, code, network);
+    Require(Status(problem, 28) == DriverState.Missing, "Code 28 ohne Netzwerkklasse.");
+    Require(Status(problem, 22) == DriverState.Disabled, "Deaktiviertes Gerät.");
+    Require(Status(problem, 10) == DriverState.OtherProblem, "Fehlgeschlagener Gerätestart.");
+    Require(Status(0, 28) == DriverState.OtherProblem, "Problemcode ohne Statusbit.");
+    Require(Status(problem | started, 28) == DriverState.Unknown, "Widersprüchliche Statusbits.");
+    Require(Status(started, 0) == DriverState.OtherProblem, "Fremde Geräteklasse.");
+    Require(Status(started, 0, true) == DriverState.Ready, "Gestarteter Netzwerktreiber.");
+    Require(PnpNetworkAdapter.ClassifyUsb(instance.ToLowerInvariant(), ids.ToLowerInvariant(), problem, 28, false)
+        == DriverState.Missing, "Groß- und Kleinschreibung.");
+    const string other = @"USB\VID_2001&PID_3321";
+    Require(PnpNetworkAdapter.ClassifyUsb(other + @"\test", ids, problem, 28, false) == DriverState.Unknown,
+        "Abweichende Instanz trotz passender Hardware-ID.");
+    foreach (var list in new string?[] { null, "", other, id + "&REV_0001", id + "0", "x" + id, other + "\0" + id + "X" })
+        Require(PnpNetworkAdapter.ClassifyUsb(instance, list, problem, 28, false) == DriverState.Unknown,
+            "Fehlende oder uneindeutige Hardware-ID.");
+}
+
 static void PresentDeviceMapsToUniqueWirelessInterface()
 {
     var device = PnpNetworkAdapter.Find() ??
         throw new InvalidOperationException("DWA-F18 ist nicht angeschlossen.");
     Require(PnpNetworkAdapter.IsMatchingUsbId(device.HardwareId), "PnP-Hardwarekennung passt nicht.");
     Require(device.IsStarted && device.ProblemCode is null, "PnP-Gerät ist nicht fehlerfrei gestartet.");
+    var info = DriverDetection.Read();
+    Require(info is { State: DriverState.Ready, Installed: not null } &&
+        Version.TryParse(device.RawDriverVersion, out var actual) && info.Installed == actual,
+        "Treiberprüfung erkennt die installierte Version nicht.");
+    var target = DriverDetection.ReadTarget();
+    Require(target is { InfName: not null } && target.Info == info &&
+        target.InstanceId.Equals(device.DeviceInstanceId, StringComparison.OrdinalIgnoreCase),
+        "Treiberversion und INF sind nicht demselben angeschlossenen Gerät zugeordnet.");
     Require(device.InterfaceGuid != Guid.Empty, "PnP-Netzwerk-GUID fehlt.");
 
     // Eine echte PnP→NIF-Zuordnung schützt gegen die Auswahl des normalen

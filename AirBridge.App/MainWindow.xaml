@@ -22,6 +22,7 @@
         <SolidColorBrush x:Key="Accent" Color="#24D3B0" />
         <SolidColorBrush x:Key="Danger" Color="#FF8589" />
         <Style x:Key="LanguageOption" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource KeyboardFocus}" />
             <Setter Property="Width" Value="37" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Cursor" Value="Hand" />
@@ -170,8 +171,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- WindowChrome macht nur den Titelbereich ziehbar; die drei Knöpfe
-             bleiben bewusst anklickbar und bedienen dieselbe Window-Instanz. -->
+        <!-- Die Schaltflächen bleiben im verschiebbaren Titelbereich bedienbar. -->
         <Border Grid.Row="0" Background="#101C2C" BorderBrush="{StaticResource BorderColor}"
                 BorderThickness="0,0,0,1" Padding="12,0,0,0">
             <DockPanel LastChildFill="True">
@@ -181,12 +181,12 @@
                             VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="GermanOption" Style="{StaticResource LanguageOption}" Content="DE"
-                                         ToolTip="Deutsch" AutomationProperties.Name="Deutsch" Click="Language_Click" />
+                                         ToolTip="Deutsch" AutomationProperties.Name="Deutsch" Checked="Language_Checked" />
                             <RadioButton x:Name="EnglishOption" Style="{StaticResource LanguageOption}" Content="EN"
-                                         ToolTip="English" AutomationProperties.Name="English" Click="Language_Click" />
+                                         ToolTip="English" AutomationProperties.Name="English" Checked="Language_Checked" />
                         </StackPanel>
                     </Border>
-                    <Button Content="&#x2013;" Style="{StaticResource ChromeButton}" Click="Minimize_Click"
+                    <Button x:Name="MinimizeButton" Content="&#x2013;" Style="{StaticResource ChromeButton}" Click="Minimize_Click"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             AutomationProperties.Name="{DynamicResource UiMinimize}" ToolTip="{DynamicResource UiMinimize}" />
                     <Button x:Name="MaximizeButton" Content="&#x25A1;" Style="{StaticResource ChromeButton}" Click="Maximize_Click"
@@ -213,7 +213,7 @@
         </Border>
 
         <!-- Two balanced columns keep the daily controls visible without scrolling. -->
-        <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly"
+        <Viewbox x:Name="MainContent" Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly"
                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14">
             <Grid Width="940" Height="458">
                 <Grid.RowDefinitions>
@@ -280,10 +280,18 @@
                                 <TextBlock x:Name="LocationHelpText" Text="{DynamicResource UiLocationNote}"
                                            Foreground="#E5BD79" TextWrapping="Wrap" FontSize="11"
                                            Margin="0,8,0,0" Visibility="Collapsed" />
+                                <TextBlock x:Name="RecoveryWarning" Text="{DynamicResource UiPerfRetry}"
+                                           Foreground="#FFB887" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                                           Margin="0,6,0,0" AutomationProperties.LiveSetting="Assertive" />
                                 <Button Content="{DynamicResource UiLocationButton}" Style="{StaticResource SubtleButton}"
                                         Visibility="{Binding ElementName=LocationHelpText, Path=Visibility}"
                                         FontSize="11" MinHeight="28" Padding="9,3" Margin="0,7,0,0"
                                         HorizontalAlignment="Left" Click="LocationSettings_Click" />
+                                <Button x:Name="MissingDriverButton" Content="{DynamicResource UiInstallDriver}"
+                                        Style="{StaticResource SubtleButton}" Visibility="Collapsed"
+                                        IsEnabled="{Binding ElementName=DriverInstallButton, Path=IsEnabled}"
+                                        FontSize="12" MinHeight="30" Padding="10,4" Margin="0,8,0,0"
+                                        HorizontalAlignment="Left" Click="ChangeDriver_Click" />
                             </StackPanel>
                             <StackPanel Grid.Row="2">
                                 <Border Background="#1B3041" CornerRadius="10" Padding="11,8" Margin="0,0,0,8">
@@ -344,14 +352,16 @@
                                              AutomationProperties.Name="{DynamicResource UiVisiblePassword}" />
                                 </Grid>
                                 <WrapPanel Orientation="Horizontal" Margin="0,9,0,0">
-                                    <CheckBox x:Name="RevealBox" Content="{DynamicResource UiReveal}"
+                                    <CheckBox x:Name="RevealBox" Content="{DynamicResource UiReveal}" ToolTip="{DynamicResource UiRevealHint}"
                                               Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"
-                                              Click="RevealBox_Click" Margin="0,0,14,2" />
+                                              Checked="RevealBox_Changed" Unchecked="RevealBox_Changed"
+                                              FocusVisualStyle="{StaticResource KeyboardFocus}" Margin="0,0,14,2" />
                                     <Button x:Name="RegenerateButton" Content="{DynamicResource UiGenerate}"
                                             Style="{StaticResource SubtleButton}" FontSize="11"
                                             MinHeight="28" Padding="9,3" Click="Regenerate_Click"
                                             Margin="0,0,7,2" />
                                     <Button x:Name="CopyPasswordButton" Content="{DynamicResource UiCopy}"
+                                            AutomationProperties.LiveSetting="Polite" MinWidth="72"
                                             Style="{StaticResource SubtleButton}" FontSize="11"
                                             MinHeight="28" Padding="9,3" Click="CopyPassword_Click"
                                             Margin="0,0,0,2" />
@@ -389,10 +399,11 @@
             </Grid>
         </Border>
         <Grid x:Name="MenuOverlay" Grid.Row="1" Grid.RowSpan="2" Panel.ZIndex="10"
+              PreviewMouseLeftButtonDown="MenuOverlay_PreviewMouseLeftButtonDown"
               Background="#E5091422" Visibility="Collapsed">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Right"
+            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Right" SizeChanged="QrLayoutChanged"
                      VerticalAlignment="Center" Margin="12">
-                <Border Width="520" Height="550" Background="#142338" BorderBrush="#507088"
+                <Border Width="520" Height="594" Background="#142338" BorderBrush="#507088"
                         BorderThickness="1" CornerRadius="16" Padding="18">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -407,10 +418,55 @@
                             <TextBlock Text="{DynamicResource UiMenuTitle}" FontSize="20" FontWeight="SemiBold"
                                        VerticalAlignment="Center" />
                         </DockPanel>
-                        <StackPanel Grid.Row="1">
-                            <Button x:Name="TroubleshootButton" Content="{DynamicResource UiTroubleshoot}" Style="{StaticResource ActionButton}"
-                                    FontSize="13" MinHeight="36" Padding="12,6" Margin="0,0,0,11"
-                                    HorizontalAlignment="Stretch" Click="Troubleshoot_Click" />
+                        <StackPanel Grid.Row="1" x:Name="MenuDetails">
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="HistoryButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
+                                        Content="{DynamicResource UiHistory}" MinHeight="36" Padding="12,6"
+                                        IsEnabled="False" FontSize="13" Margin="8,0,0,0" Click="History_Click"
+                                        ToolTipService.ShowOnDisabled="True" ToolTip="{DynamicResource UiHistoryHint}" />
+                                <Button x:Name="QrButton" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}"
+                                        Content="{DynamicResource UiQr}" MinHeight="36" Padding="12,6"
+                                        IsEnabled="False" FontSize="13" Margin="8,0,0,0" Click="Qr_Click"
+                                        ToolTipService.ShowOnDisabled="True" ToolTip="{DynamicResource UiQrHint}" />
+                                <Button x:Name="TroubleshootButton" Content="{DynamicResource UiTroubleshoot}" Style="{StaticResource ActionButton}"
+                                        FontSize="13" MinHeight="36" Padding="12,6" Click="Troubleshoot_Click" />
+                            </DockPanel>
+                            <Border Background="#1B3041" CornerRadius="10" Padding="12,9" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Text="{DynamicResource UiPerformance}" FontWeight="SemiBold" FontSize="13"/>
+                                        <TextBlock x:Name="PerformanceInfo" Text="{DynamicResource UiPerfHint}" Foreground="#C3D7E8"
+                                                   FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="PerformanceSwitch" Grid.Column="1" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{DynamicResource UiPerformance}"
+                                              Checked="Performance_Changed" Unchecked="Performance_Changed"
+                                              FocusVisualStyle="{StaticResource KeyboardFocus}"
+                                              ToolTip="{DynamicResource UiPerfHint}" Cursor="Hand">
+                                        <CheckBox.Template>
+                                            <ControlTemplate TargetType="CheckBox">
+                                                <Border x:Name="Track" Background="#506982" CornerRadius="13" Width="46" Height="26">
+                                                    <Ellipse x:Name="Knob" Fill="#F3F7FC" Width="18" Height="18"
+                                                             Margin="4,0" HorizontalAlignment="Left" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Track" Property="Background" Value="#22D4B4" />
+                                                        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                                                        <Setter TargetName="Knob" Property="Fill" Value="#052D33" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="Track" Property="Opacity" Value=".5" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </CheckBox.Template>
+                                    </CheckBox>
+                                </Grid>
+                            </Border>
                             <TextBlock Text="{DynamicResource UiConnection}" Foreground="{StaticResource Accent}"
                                        FontWeight="Bold" FontSize="11" Margin="0,0,0,7" />
                             <Grid>
@@ -445,28 +501,94 @@
                             <TextBlock Text="{DynamicResource UiDriverHelpNote}" Foreground="{StaticResource TextMuted}"
                                        TextWrapping="Wrap" FontSize="11" Margin="0,0,0,7" />
                             <WrapPanel>
-                                <Button x:Name="DriverDownloadButton" Content="{DynamicResource UiDownloadDriver}" Style="{StaticResource SubtleButton}"
+                                <Button x:Name="DriverInstallButton" Content="{DynamicResource UiInstallDriver}" Style="{StaticResource SubtleButton}"
                                         FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
-                                        Click="DownloadDriver_Click" />
+                                        Click="ChangeDriver_Click" />
+                                <Button x:Name="DriverRollbackButton" Content="{DynamicResource UiRollbackDriver}" Style="{StaticResource SubtleButton}"
+                                        FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
+                                        Click="ChangeDriver_Click" />
                                 <Button x:Name="DriverSourceButton" Content="{DynamicResource UiDriverSource}" Style="{StaticResource SubtleButton}"
                                         FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
                                         Click="DriverSource_Click" />
-                                <Button x:Name="OptionalUpdatesButton" Content="{DynamicResource UiOptionalUpdates}" Style="{StaticResource SubtleButton}"
-                                        FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
-                                        Click="OptionalUpdates_Click" />
                             </WrapPanel>
                             <TextBlock Text="{DynamicResource UiWindowsHelp}" Foreground="{StaticResource Accent}"
                                        FontWeight="Bold" FontSize="11" Margin="0,8,0,5" />
                             <WrapPanel>
-                                <Button Content="{DynamicResource UiLocationButton}" Style="{StaticResource SubtleButton}"
+                                <Button x:Name="OptionalUpdatesButton" Content="{DynamicResource UiOptionalUpdates}" Style="{StaticResource SubtleButton}"
+                                        FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
+                                        Click="OptionalUpdates_Click" />
+                                <Button Content="{DynamicResource UiShortLocation}" ToolTip="{DynamicResource UiLocationButton}" Style="{StaticResource SubtleButton}"
                                         FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
                                         Click="LocationSettings_Click" />
-                                <Button Content="{DynamicResource UiCompatLink}" Style="{StaticResource SubtleButton}"
+                                <Button Content="{DynamicResource UiShortHotspot}" ToolTip="{DynamicResource UiCompatLink}" Style="{StaticResource SubtleButton}"
                                         FontSize="11" MinHeight="30" Padding="10,4" Margin="0,0,7,5"
                                         Click="HotspotSettings_Click" />
                             </WrapPanel>
-                            <TextBlock Text="{DynamicResource UiOnClose}" Foreground="{StaticResource TextMuted}"
+                            <TextBlock x:Name="MenuCloseNote" Text="{DynamicResource UiOnClose}" Foreground="{StaticResource TextMuted}"
                                        TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" x:Name="HistoryPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                            <DockPanel Margin="0,0,0,16">
+                                <TextBlock DockPanel.Dock="Right" x:Name="DeviceCountText" Foreground="#C3D7E8"
+                                           VerticalAlignment="Center" FontSize="13" />
+                                <TextBlock Text="{DynamicResource UiHistory}" FontSize="20" FontWeight="SemiBold" />
+                            </DockPanel>
+                            <UniformGrid Columns="2" Margin="0,0,0,12">
+                                <Border Background="#133B40" CornerRadius="10" Padding="14,12" Margin="0,0,5,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource UiHistorySend}" Foreground="#59E6C6" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="HistoryUp" FontSize="21" FontWeight="SemiBold" Margin="0,4" />
+                                        <TextBlock x:Name="AverageUp" FontSize="12" Foreground="#C3D7E8" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#1E3351" CornerRadius="10" Padding="14,12" Margin="5,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource UiHistoryReceive}" Foreground="#8FBDFF" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="HistoryDown" FontSize="21" FontWeight="SemiBold" Margin="0,4" />
+                                        <TextBlock x:Name="AverageDown" FontSize="12" Foreground="#C3D7E8" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                            <Border CornerRadius="10" Background="#0D1A2B" Padding="16,10">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistoryScale" FontSize="11" Foreground="#A9BED4" Margin="0,0,0,6" />
+                                    <Grid Height="110">
+                                        <Path Stroke="#30435B" StrokeThickness="1" Data="M0,0 H450 M0,55 H450 M0,110 H450" Stretch="Fill" />
+                                        <Path x:Name="MissingBands" Fill="#40F9C652" />
+                                        <Path x:Name="UpCurve" Stroke="#59E6C6" StrokeThickness="2.5" StrokeLineJoin="Round" />
+                                        <Path x:Name="DownCurve" Stroke="#8FBDFF" StrokeThickness="2" StrokeLineJoin="Round" />
+                                        <TextBlock x:Name="HistoryWaiting" Text="{DynamicResource UiTrafficPending}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#C3D7E8" />
+                                    </Grid>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{DynamicResource UiHistoryNow}" FontSize="11" Foreground="#A9BED4" />
+                                        <TextBlock x:Name="HistoryDuration" FontSize="11" Foreground="#A9BED4" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="HistoryNote" Text="{DynamicResource UiHistoryNote}" Margin="0,14" FontSize="13"
+                                       Foreground="#C3D7E8" TextWrapping="Wrap" />
+                            <Button x:Name="HistoryBackButton" Style="{StaticResource SubtleButton}" Click="HistoryBack_Click"
+                                    Content="{DynamicResource UiHistoryBack}" FontSize="13" MinHeight="36" Padding="12,6" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" x:Name="QrPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource UiQrTitle}" FontSize="19" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding Text,ElementName=SsidBox}" FontSize="15" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource Accent}" Margin="0,0,0,14" />
+                            <Border x:Name="QrFrame" Background="White" HorizontalAlignment="Center" CornerRadius="12" Padding="8">
+                                <Image x:Name="QrImage" Width="296" Height="296" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                       RenderTransformOrigin="0.5,0.5" SizeChanged="QrLayoutChanged"
+                                       AutomationProperties.Name="{DynamicResource UiQr}">
+                                    <Image.RenderTransform>
+                                        <ScaleTransform x:Name="QrScale" />
+                                    </Image.RenderTransform>
+                                </Image>
+                            </Border>
+                            <TextBlock Text="{DynamicResource UiQrPrivacy}" TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="18,16,18,14" FontSize="12" Foreground="#C3D7E8"/>
+                            <Button x:Name="QrBackButton" Style="{StaticResource SubtleButton}" Click="QrBack_Click"
+                                    Content="{DynamicResource UiQrHide}" Margin="60,0" FontSize="13" MinHeight="36" Padding="12,6" />
                         </StackPanel>
                     </Grid>
                 </Border>

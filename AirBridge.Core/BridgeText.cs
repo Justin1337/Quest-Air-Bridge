@@ -19,6 +19,8 @@ public static class BridgeText
         ["Windows unterstützt die erforderliche Hotspot-Funktion nicht."] = "Windows does not support the required hotspot feature.",
         ["Prüfe in Windows den WLAN-Namen und das feste 5-GHz-Band. Lass den mobilen Hotspot ausgeschaltet."] = "Check that the Wi-Fi name matches and the band is set to 5 GHz in Windows. Leave Mobile hotspot off.",
         ["Start läuft"] = "Starting",
+        ["Start abgebrochen"] = "Start cancelled",
+        ["Die Prüfung wurde abgebrochen. Kein Hotspot gestartet."] = "Check cancelled. No hotspot was started.",
         ["Start unbestätigt"] = "Start unconfirmed",
         ["Start abgelehnt"] = "Start declined",
         ["Startzustand unklar"] = "Start status unknown",
@@ -28,11 +30,18 @@ public static class BridgeText
         ["Aus"] = "Off",
         ["Verbindung beendet"] = "Disconnected",
         ["Stop vorgemerkt"] = "Stop requested",
+        ["Windows bearbeitet den Start noch. Die eigene Sitzung wird nach Bestätigung gestoppt."] =
+            "Windows is still starting the hotspot. The app will stop its own session once confirmed.",
         ["Stop läuft"] = "Stopping",
         ["Stop prüfen"] = "Check that the hotspot stopped",
         ["Stop erforderlich"] = "Stop required",
         ["Stopfehler"] = "Could not stop",
         ["Zustand prüfen"] = "Check status",
+        ["Der Sender wird erneut geprüft."] = "Checking the transmitter again.",
+        ["Windows bearbeitet noch einen Auftrag von vor dem Standby. Bitte den mobilen Hotspot in Windows prüfen. Die App wartet auf die Antwort."] =
+            "Windows is still processing a request from before sleep. Check Mobile hotspot in Settings. The app is waiting for the result.",
+        ["Nach dem Standby ist der Hotspot nicht mehr sicher zugeordnet. Prüfe den mobilen Hotspot in Windows und wähle danach „Erneut prüfen“."] =
+            "After sleep the hotspot owner is uncertain. Check Mobile hotspot in Windows, then select Check again.",
         ["Eingabe prüfen"] = "Check your input",
         ["Vorgang läuft"] = "In progress",
         ["Vorgang beendet"] = "Operation complete",
@@ -44,6 +53,11 @@ public static class BridgeText
         ["Freigabekonflikt"] = "Internet sharing conflict",
         ["Adminprüfung fehlgeschlagen"] = "Administrator check failed",
         ["Dongle fehlt"] = "Adapter missing",
+        ["Treiber fehlt"] = "Driver missing",
+        ["Windows erkennt die DWA-F18 am USB-Anschluss. Installiere den passenden Treiber und prüfe das Gerät erneut."] =
+            "Windows detected the DWA-F18 on USB. Install the matching driver and check the device again.",
+        ["Prüfe die DWA-F18 im Geräte-Manager und schließe nur ein Gerät an."] =
+            "Check the DWA-F18 in Device Manager and connect only one adapter.",
         ["Treiberproblem"] = "Driver issue",
         ["Adapter geändert"] = "Adapter changed",
         ["Sender geändert"] = "Transmitter changed",

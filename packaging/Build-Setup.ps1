@@ -1,18 +1,25 @@
 #Requires -Version 7.0
 <#
   Baut das klassische x64-Setup in einem neuen Ordner unter packaging/out.
-  Es wird keine Anwendung installiert, signiert oder gestartet.
+  -IncludeLocalDriver prüft vor dem Packen die private Treiberkopie.
+  Setup und Treiber werden weder installiert noch ausgeführt.
 #>
 [CmdletBinding()]
 param(
     [switch]$NoRestore,
     [switch]$PassThru,
+    [switch]$IncludeLocalDriver,
     [string]$IsccPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$version = '0.4.3'
 $root = Split-Path -Parent $PSScriptRoot
+# Eine Versionsquelle für App, Lesehelfer und Installationsprogramm.
+$appProject = Join-Path $root 'AirBridge.App\AirBridge.App.csproj'
+$version = ([xml](Get-Content -LiteralPath $appProject -Raw)).Project.PropertyGroup.Version
+if ($version -isnot [string] -or $version -notmatch '^\d+\.\d+\.\d+$') {
+    throw 'Die Desktop-App benötigt eine dreiteilige Versionsnummer.'
+}
 $scriptFile = Join-Path $PSScriptRoot 'QuestAirBridge.iss'
 $icon = Join-Path $PSScriptRoot 'Assets\QuestAirBridge.ico'
 foreach ($file in @($IsccPath, $scriptFile, $icon)) {
@@ -20,8 +27,10 @@ foreach ($file in @($IsccPath, $scriptFile, $icon)) {
 }
 $compiler = (Get-Item -LiteralPath $IsccPath).FullName
 $dotnet = (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source
-$out = Join-Path $PSScriptRoot ('out\Setup-' + [guid]::NewGuid().ToString('N'))
-$setup = Join-Path $out "Quest-Air-Bridge-$version-x64-Setup.exe"
+$variant = if ($IncludeLocalDriver) { 'Offline-Setup' } else { 'Setup' }
+$out = Join-Path $PSScriptRoot ("out\$variant-" + [guid]::NewGuid().ToString('N'))
+$setup = Join-Path $out "Quest-Air-Bridge-$version-x64-$variant.exe"
+$defines = @("/DPublishDir=$out", "/DProductVersion=$version")
 New-Item -ItemType Directory -Path $out | Out-Null
 
 function Publish-QuestBinary([string]$Project, [string[]]$Properties = @()) {
@@ -40,14 +49,35 @@ try {
     Publish-QuestBinary 'AirBridge.IcsProbe'
     $helper = Join-Path $out 'AirBridge.IcsProbe\AirBridge.IcsProbe.exe'
     $helperHash = (Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash.ToUpperInvariant()
-    Publish-QuestBinary 'AirBridge.App' -Properties @("-p:IcsHelperHash=$helperHash")
+    Publish-QuestBinary 'AirBridge.DriverInstall'
+    $driverHelper = Join-Path $out 'AirBridge.DriverInstall\AirBridge.DriverInstall.exe'
+    $driverHelperHash = (Get-FileHash -LiteralPath $driverHelper -Algorithm SHA256).Hash
+    Publish-QuestBinary 'AirBridge.App' -Properties @("-p:IcsHelperHash=$helperHash", "-p:DriverHelperHash=$driverHelperHash")
+    if ($IncludeLocalDriver) {
+        # Ausschließlich die durch den gemeinsamen Prüfer bereitgestellten
+        # Dateien packen. Keine Downloads und kein Rückgriff auf alte Ausgaben.
+        $folder = 'DWA-F18-1.27.831.2023'
+        $source = Join-Path $root "drivers\$folder"
+        $destinationParent = Join-Path $out 'drivers'
+        New-Item -ItemType Directory -Path $destinationParent | Out-Null
+        $runOptions = @()
+        if ($NoRestore) { $runOptions += '--no-restore' }
+        & $dotnet run --project AirBridge.Tests -c Release @runOptions -- --stage-driver $source $destinationParent | Out-Host
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $destinationParent $folder) -PathType Container)) {
+            throw 'Die lokale Treiberkopie konnte nicht geprüft und bereitgestellt werden.'
+        }
+        $defines += '/DIncludeLocalDriver=1'
+    }
 }
 finally { Pop-Location }
 
 if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -cne $helperHash) {
     throw 'Der veröffentlichte ICS-Helfer wurde während des Builds geändert.'
 }
-& $compiler "/DPublishDir=$out" "/DProductVersion=$version" $scriptFile | Out-Host
+if ((Get-FileHash -LiteralPath $driverHelper -Algorithm SHA256).Hash -cne $driverHelperHash) {
+    throw 'Der Treiberhelfer wurde während des Builds geändert.'
+}
+& $compiler @defines $scriptFile | Out-Host
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $setup -PathType Leaf)) {
     throw 'Inno Setup konnte das Installationsprogramm nicht erstellen.'
 }
@@ -58,6 +88,7 @@ if ($PassThru) {
         Sha256 = $hash
         Version = $version
         IcsHelperHash = $helperHash
+        DriverHelperHash = $driverHelperHash
     }
 }
 Write-Output "Setup  $setup"

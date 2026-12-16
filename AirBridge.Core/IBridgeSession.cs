@@ -1,0 +1,20 @@
+namespace AirBridge.Core;
+
+// Die Oberfläche steuert genau eine Sitzung. Tests können dieselben
+// Klickfolgen ohne WLAN, Administratorabfrage oder Windows-Eingriffe prüfen.
+public interface IBridgeSession
+{
+    Task<BridgeStatus> DiagnoseAsync();
+    Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel = default);
+    Task<BridgeStatus> StopAsync();
+    Task<BridgeStatus> CheckActiveSessionAsync();
+    void CancelActiveCheck();
+    void InterruptForSleep();
+    // Null bedeutet, dass eine andere Prüfung die Sitzung gerade liest.
+    Task<bool?> HasActiveSenderAsync();
+    // Nur den lokalen Puffer prüfen, unabhängig vom Zustand des Hotspots.
+    bool TrafficExpired => false;
+    string? ReadTraffic();
+    TrafficHistory? ReadHistory();
+    Task<IReadOnlyList<DiagnosticRow>> TroubleshootAsync(bool english, CancellationToken token);
+}

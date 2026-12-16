@@ -2,7 +2,7 @@
 
 [Auf Deutsch lesen](README.md) · **English**
 
-[Installation](#installation) · [Set up Wi-Fi](#set-up-wi-fi) · [Menu](docs/images/menu-en.png) · [Driver](docs/DRIVER.md#english) · [Uninstall](#uninstall)
+[Installation](#installation) · [Set up Wi-Fi](#set-up-wi-fi) · [QR code](#wi-fi-qr-code) · [Traffic history](#traffic-history) · [Performance mode](#performance-mode) · [Menu](docs/images/menu-en.png) · [Driver](docs/DRIVER.md#english) · [Uninstall](#uninstall)
 
 Quest Air Bridge uses a D-Link DWA-F18 to create a dedicated 5 GHz Wi-Fi network for a Meta Quest headset. Your Windows PC keeps its existing Ethernet or Wi-Fi connection to the internet. To stream a desktop or game, you also need streaming software on the PC and headset.
 
@@ -12,23 +12,24 @@ Quest Air Bridge uses a D-Link DWA-F18 to create a dedicated 5 GHz Wi-Fi network
 
 - An x64 PC running Windows 11 version 24H2 or later, a DWA-F18 with a working driver and a separate internet connection. Compatibility mode for earlier versions of Windows is experimental.
 - A second Wi-Fi adapter on the PC to verify the 5 GHz signal. The adapter you use to get online can do this. If you use Ethernet, the app must be able to identify exactly one other Wi-Fi adapter besides the DWA-F18.
-- USB 3 is optional. Streaming performance in USB 2.0 mode remains untested.
+- You can use a USB 2.0 port. Available bandwidth may limit streaming quality.
 
 ## Installation
 
-If your driver works, the installer is all you need. You do not need a certificate, PowerShell or an SDK. The installer, app executable and title bar share the same VR headset icon.
+You can [build the Windows installer](BUILD.md) from this source. It includes the app and a driver installation helper. Running the installer requires no personal certificate, PowerShell or SDK. If the driver is missing, you need the ten Realtek files separately. [Driver sources and rollback](docs/DRIVER.md#english)
 
-1. Check the source of `Quest-Air-Bridge-0.4.3-x64-Setup.exe` and compare its SHA-256 checksum with the published value. The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
+1. Verify the source and SHA-256 checksum for `Quest-Air-Bridge-0.5.20-x64-Setup.exe`. The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
 2. Double-click the installer and approve the Windows administrator prompt. Choose a new or empty folder on a local hard drive or SSD. Network drives, drive roots and redirected folders are unsupported. You can also add a desktop shortcut.
 3. Open **Quest Air Bridge (Desktop)** from the Start menu. The app runs with standard user permissions. It opens in German by default. Select **EN** for English or **DE** for German.
+4. **If the driver is missing or outdated**, connect just one DWA-F18 and select **☰ → Driver help → Install driver …**. The app checks the installed version and offers Realtek `1.27.831.2023` only if the driver is missing or older. Confirm the installation in the app and approve the Windows administrator prompt. [Driver guide](docs/DRIVER.md#english)
 
-The sharing helper and uninstaller always stay in `%ProgramFiles%\Quest Air Bridge Desktop`. The old **Q** in the Start menu belongs to the separate `0.3.0` MSIX app. Close it and open **Quest Air Bridge (Desktop)** with the VR headset icon.
+The driver installation helper, sharing helper and uninstaller stay in `%ProgramFiles%\Quest Air Bridge Desktop`. If you see two Start menu entries, choose the one with the VR headset icon.
 
 ### Change an existing installation
 
-Stop the session, close the app and run setup again. The wizard recognizes classic desktop versions 0.4.0 through 0.4.3 and offers three options.
+Stop the session, close the app and run setup again. For desktop versions 0.4.0 through 0.4.3 and 0.5.0 through 0.5.20, the wizard offers three options.
 
-- **Update or repair** keeps the current installation folder. Setup refreshes matching Start menu shortcuts and, if you select the desktop icon, the desktop shortcut. Both use a separate icon file.
+- **Update or repair** keeps the current installation folder. Setup refreshes matching Start menu shortcuts and, if you select the desktop icon, the desktop shortcut. Both use `QuestAirBridge-Headset.ico`.
 - **Change installation folder** lets you choose a new folder first. Confirm the move, then confirm removal in the standard uninstaller. Setup then installs the app in the new folder.
 - **Uninstall** removes the classic desktop app without reinstalling it.
 
@@ -36,31 +37,98 @@ Stop the session, close the app and run setup again. The wizard recognizes class
 
 **Windows 11 version 24H2 or later** · Plug in the DWA-F18. Choose a unique Wi-Fi name and password in the app for this session. The app does not save the password to a file. **Copy** puts it on the Windows clipboard.
 
-**Earlier releases starting with Windows 10 version 2004 (x64)** · Compatibility mode is untested. Follow the link in the app to **Mobile hotspot** in Windows Settings. Leave the hotspot off. Set the name and password and choose a fixed **5 GHz** band. Enter the exact same name in the app and use the Windows hotspot password on the Quest. The app does not read the saved password or overwrite the profile. This mode is unavailable if Windows cannot set or report the band.
+Select **Show password** to read the password. Press **Esc** to hide it immediately. It also disappears after a minute without typing, when you copy it, open the menu, switch windows or change the language. While Air Bridge is running, you can select the network name and the visible password. Stop the session before editing them.
+
+**Earlier releases starting with Windows 10 version 2004 (x64)** · In compatibility mode, follow the link in the app to **Mobile hotspot** in Windows Settings. Leave the hotspot off. Set the name and password and choose a fixed **5 GHz** band. Enter the exact same name in the app and use the Windows hotspot password on the Quest. The app does not read the saved password or overwrite the profile. This mode is unavailable if Windows cannot set or report the band.
 
 1. Select **Start**. The Wi-Fi icon stays **red** while idle and during startup. It turns **green** once the app confirms a 5 GHz signal from the DWA-F18.
-2. Join the new network on the Quest. Check that the headset gets an IP address and can reach the PC locally. Then open your streaming app.
-3. During a session, **↑** and **↓** show the data sent and received by the PC’s hotspot interface in Mbit/s. These figures do not measure latency or throughput all the way to the headset.
+2. Select the network on your Quest and enter the password or use the [QR code](#wi-fi-qr-code). Check that the headset gets an IP address and can reach the PC locally. Then open your streaming app.
+3. Open [Traffic history](#traffic-history) to see the PC’s send and receive rates.
 4. Select **Stop** when you are done.
 
+You can also select **Stop** while the app prepares to start or checks the connection. If Windows is already processing the start request, the app waits for the result and stops only a confirmed session that it started. Give it time to finish.
+
 ![The PC keeps its existing internet connection and uses the DWA-F18 for a separate Wi-Fi link to the Quest](docs/images/network-layout.svg)
+
+**Before putting your PC to sleep**, select **Stop** if possible. If the PC goes to sleep during a session, the app hides the QR code and traffic rates and requests that performance settings be restored. On wake it checks the connection again. A hotspot that is still on may now belong to another app. If ownership is unclear, check **Windows Settings → Network & internet → Mobile hotspot**. Once the hotspot is off, select **Check again**.
+
+## Wi-Fi QR code
+
+On Windows 11 version 24H2 or later, select **☰ → Wi-Fi QR code** while a session started by this app is active. Scan the code with a device that supports Wi-Fi QR codes. Without a scanner or in compatibility mode, select the network on your Quest and enter the password manually.
+
+Keep the entire code and its white border in the camera frame. If the scanner has trouble reading it, enlarge the app window. The code adapts to the window size and display scaling.
+
+Wi-Fi names can be up to 32 bytes long. Accented letters and emoji can take several bytes each. The QR code marks these names as UTF-8. Check that the scanner shows the correct network name before connecting.
+
+**The code contains your Wi-Fi password.** The app generates it in memory and never sends it over the network. It disappears after 60 seconds, when you switch windows or when the session ends. Select **Hide code** to close it immediately.
+
+## Traffic history
+
+**☰ → Traffic history** becomes available once the app confirms that the session is active. **↑ PC sends** and **↓ PC receives** show rates in Mbit/s for all devices on the hotspot combined.
+
+- The large number shows the current rate from the most recent measurement interval.
+- **Ø** shows the average over up to 15 intervals, weighted by their duration.
+- **Devices** shows the last known number of connected devices. The app checks this about every 20 seconds.
+
+**Yellow bands** mark missing readings. If Windows temporarily stops reporting counters, the app shows a dash until it has two valid readings again. The average excludes those gaps and includes measured zeros.
+
+If more than ten seconds pass without a reading, the app hides the previous rate and chart. This does not turn off Wi-Fi. History starts over after a pause of this length or a change of transmitter.
+
+If no device was connected at the last check, the app reminds you to select the Wi-Fi network on your Quest. With devices connected, it flags pauses of at least six seconds across multiple samples. The session stays active.
+
+The chart uses the hotspot interface’s existing counters. It runs no additional pings or Wi-Fi scans and does not calculate latency. [Preview with sample data](docs/images/traffic-en.png)
+
+## Quick menu and startup
+
+Minimize the window, then select the **headset icon** next to the Windows clock. If the icon is hidden, select the arrow next to the clock first. When the main window is open, selecting the icon brings it to the front.
+
+The quick menu stays open while you change settings, start or stop Air Bridge. Click outside it, press **Esc** or select **Restore window** to close it.
+
+![Quick menu with an active Air Bridge and a minimized window](docs/images/tray-en.png)
+
+Open the quick menu or hover over the headset to see the last confirmed device count. It refreshes during regular connection checks, usually every 20 seconds. **0 devices** means nobody is connected. **Devices –** means Windows did not report a count. If the signal drops, the count disappears until the app confirms the connection again.
+
+- **Minimize** hides the main window and keeps the connection and traffic measurements running. Choose **Restore window**, double-click the headset or launch the app again to see the latest reading. If you disconnected a monitor, the app checks that the title bar is still within reach.
+- **Start with Windows** is off by default and applies to your user account. Choose **Normal** or **Minimized**. Turning startup off and on preserves your choice. Signing in launches only the app. You control when the hotspot and performance mode start.
+- **If the taskbar is still loading**, the app waits a few seconds for the headset icon when starting minimized. If the icon remains unavailable, the window opens without taking focus away from your game.
+- **Stop and exit** and the **×** button stop the app's own session. If Windows cannot confirm the stop, the main window reopens so you can check the status.
+
+Use **Tab** to move through the quick menu. Press **Space** to toggle the selected switch. **Esc** closes just the quick menu. If the startup entry is unreadable or belongs to another installation, the menu shows a message and leaves the entry alone. After moving the app to a different folder, check whether you need to turn **Start with Windows** back on.
+
+## Performance mode
+
+**Performance mode** is off by default. The switch in the quick menu and under **☰** takes effect immediately, even before Wi-Fi starts. Power consumption may increase.
+
+If Windows temporarily loses track of the transmitter, the Wi-Fi symbol turns red and the app hides the QR code and traffic rate. Performance mode stays on if the follow-up check confirms the current session. Otherwise the app restores your previous settings. You can also turn the mode off during the check.
+
+- **Power plan** · When the PC is plugged in, the app can activate an existing **Ultimate Performance** plan. If you unplug the PC, the app reverses its plan change at the next check. To use that plan again after plugging in, turn performance mode off and back on.
+- **Plan status** · Open **☰ → Performance mode** or hover over the switch in the quick menu to check the plan. The message tells you if Windows could not confirm AC power, no suitable plan was found, the plan changed outside the app, or reading or switching the plan failed. The app preserves any plan you choose in Windows.
+- **Priorities** · The app can raise the priority of Steam, SteamVR, the Meta VR server, Virtual Desktop Streamer, ALVR Dashboard and foreground games from `steamapps\common`. It can lower the priority of Steam WebHelper, Epic WebHelper and OneDrive Standalone Updater when they run in the background. It never uses real-time priority and cannot guarantee a particular latency. [Full list and selection rules](AirBridge.Core/PerformanceTuning.cs)
+
+The app checks which window is active about every eight seconds. If you switch from your game to another app, the next check restores the game's previous priority. Streaming apps keep their priority boost. If the check detects a priority change you made, it leaves that process alone.
+
+When you turn the mode off, stop the session or close the app, a separate process restores your previous settings. An orange warning appears only if restoration is pending. Select the switch again to retry. The app also retries the next time it opens. After recovery, you can turn the mode back on.
 
 ## Help and details
 
 Select **☰** to open the [Menu](docs/images/menu-en.png). **Troubleshoot** shows possible causes and suggested fixes. Diagnostics leave network settings, firewall rules, sharing, services and drivers unchanged. Windows may ask for administrator approval during startup or diagnostics so a separate helper can check Internet Connection Sharing (ICS).
 
-Press **Tab** to move between controls. A white outline shows when the menu button has keyboard focus. It disappears after a mouse click.
+Select **☰ → Troubleshoot → Summary** to [preview the report](docs/images/report-en.png). It includes the app version and a fixed set of anonymized findings. It omits identifiers, Wi-Fi names, addresses and raw messages. Only **Copy** puts the report on the Windows clipboard. The app never sends it automatically.
 
-- **Driver** · Keep your current driver if it works. If it is missing, check **Optional Windows updates** first. After confirmation, **Download driver …** retrieves ten files from a specific revision of AlanBacker’s GitHub project. The app checks file sizes and SHA-256 hashes before saving. [Install the driver manually in Device Manager](docs/DRIVER.md#english).
+Press **Tab** to move between visible controls. **Esc** closes the QR code or traffic history first, then the menu. A white outline shows when the menu button has keyboard focus. It disappears after a mouse click.
+
+- **Driver help** · Stop Air Bridge before [installing the driver](docs/DRIVER.md#english). The app checks the app folder and the Windows Driver Store. You can also choose a local folder or approve a download from this GitHub project. If the package is unavailable, check **Optional Windows updates**. **Check folder …** verifies all ten files without making any changes.
+- **[Roll back the driver](docs/DRIVER.md#roll-back-the-driver)** · The app backs up the current driver before an update. If an interrupted update leaves the same DWA-F18 without a driver and Windows reports Code 28, select **☰ → Driver help → Roll back …** first. If the device had no driver before the first installation, rollback only removes the association. Windows may assign the driver again.
 - **Wi-Fi access** · [Windows may request location permission](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes) because nearby networks can reveal your location. The app does not request geographic coordinates.
-- **PC internet** · The app checks the route to `1.1.1.1`, resolves `www.microsoft.com` and makes an HTTPS request to that site. If the route changes or a check fails, the app attempts to stop its own session. A blocked test site can also trigger a stop.
+- **Hotspot turns off during breaks** · Open **Troubleshoot** while the Air Bridge is active with no devices connected. If Windows reports the setting, the results show whether [automatic shutoff](https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager.isnoconnectionstimeoutenabled?view=winrt-26100) is enabled. Windows may turn off the hotspot five minutes after the last device disconnects. The app leaves this setting unchanged.
+- **PC internet** · The app checks the route to `1.1.1.1`, resolves `www.microsoft.com` and makes an HTTPS request to that site. During a session, a temporary DNS or HTTPS failure triggers one brief recheck if the route and transmitter are unchanged. If the route changes or the failure persists, the app attempts to stop its own session.
 
 ## Uninstall
 
-Select **Stop** and close the app. You can also remove **Quest Air Bridge 0.4.3 (x64)** through **Windows Settings → Apps → Installed apps**. On Windows 10, the list is called **Apps & features**.
+Select **Stop** and close the app. You can also remove **Quest Air Bridge 0.5.20 (x64)** through **Windows Settings → Apps → Installed apps**. On Windows 10, the list is called **Apps & features**. The DWA-F18 driver and local driver backup stay on the PC.
 
 ## Credits and license
 
 [AlanBacker’s VR-AirBridge-Hotspot](https://github.com/AlanBacker/VR-AirBridge-Hotspot) served as a technical reference. Its [v1.0.4 installer](https://github.com/AlanBacker/VR-AirBridge-Hotspot/releases/tag/v1.0.4) installs the original project. [UPSTREAM.md](UPSTREAM.md) records the source revision and license.
 
-[MIT License](LICENSE) · [Build](BUILD.md)
+[MIT License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [Build](BUILD.md)

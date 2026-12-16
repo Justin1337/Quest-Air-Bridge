@@ -21,6 +21,11 @@ public static class HotspotMode
             : ApiInformation.IsMethodPresent(Manager, "StartTetheringAsync", 1) &&
               ApiInformation.IsTypePresent("Windows.Networking.NetworkOperators.NetworkOperatorTetheringSessionAccessPointConfiguration"));
 
+    // Die optionale Energiesparabfrage ist keine Voraussetzung für den Start.
+    internal static bool? ReadIdleTimeout() =>
+        ApiInformation.IsMethodPresent(Manager, nameof(NetworkOperatorTetheringManager.IsNoConnectionsTimeoutEnabled), 0)
+            ? NetworkOperatorTetheringManager.IsNoConnectionsTimeoutEnabled() : null;
+
     internal static bool Matches(NetworkOperatorTetheringManager manager, string name)
     {
         var saved = manager.GetCurrentAccessPointConfiguration();

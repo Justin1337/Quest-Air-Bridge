@@ -1,11 +1,17 @@
-; Mit Build-Setup.ps1 kompilieren. Jede Ausgabe enthält nur die Dateien
-; der beiden zusammengehörigen Veröffentlichungen aus diesem Build.
+; Mit Build-Setup.ps1 kompilieren. Nur der explizite Offline-Build
+; enthält zusätzlich das geprüfte lokale Treiberpaket.
 #ifndef PublishDir
   #error "Bitte packaging\Build-Setup.ps1 verwenden."
 #endif
 #define Product "Quest Air Bridge"
 #define ServiceDir "{autopf64}\" + Product + " Desktop"
-#define VrIcon "QuestAirBridge-VR.ico"
+#define VrIcon "QuestAirBridge-Headset.ico"
+#define DriverFolder "DWA-F18-1.27.831.2023"
+#ifdef IncludeLocalDriver
+  #define DriverStage PublishDir + "\drivers\" + DriverFolder
+  #define DriverDest "{app}\drivers\" + DriverFolder
+  #define DriverHash(str FileName) GetSHA256OfFile(DriverStage + "\" + FileName)
+#endif
 
 [Setup]
 AppId={{879ED633-21CE-4C95-A572-013E67007A58}
@@ -17,7 +23,11 @@ VersionInfoProductName={#Product}
 VersionInfoDescription={#Product} Setup
 VersionInfoCompany={#Product} Project
 OutputDir={#PublishDir}
+#ifdef IncludeLocalDriver
+OutputBaseFilename=Quest-Air-Bridge-{#ProductVersion}-x64-Offline-Setup
+#else
 OutputBaseFilename=Quest-Air-Bridge-{#ProductVersion}-x64-Setup
+#endif
 SetupIconFile=Assets\QuestAirBridge.ico
 WizardStyle=modern
 Compression=lzma2
@@ -64,6 +74,8 @@ de.SelectDirBrowseLabel=Wähle mit „Durchsuchen …“ den Ordner für die App
 en.SelectDirBrowseLabel=Choose the app folder with Browse. The sharing helper and uninstaller stay in Program Files.
 
 [CustomMessages]
+de.DriverFolderBlocked=Der Treiberordner enthält fremde oder geänderte Dateien oder ist umgeleitet. Bitte prüfe den Ordner %1.
+en.DriverFolderBlocked=The driver folder contains unexpected or modified files or is redirected. Please check %1.
 de.FixedPath=Bitte wähle einen lokalen Ordner ohne Umleitung. Netzlaufwerke und Laufwerkswurzeln sind nicht möglich.
 en.FixedPath=Choose a local folder without redirection. Network drives and drive roots are not supported.
 de.TargetOccupied=Der Ordner %1 ist belegt. Bitte wähle einen neuen oder leeren Ordner.
@@ -93,15 +105,30 @@ en.ConfirmMove=Setup will uninstall the current version first. If installation f
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{#ServiceDir}"; Flags: ignoreversion
 ; Eigener Dateiname verhindert, dass Explorer das frühere EXE-Symbol verwendet.
 Source: "Assets\QuestAirBridge.ico"; DestDir: "{#ServiceDir}"; DestName: "{#VrIcon}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.IcsProbe\AirBridge.IcsProbe.exe"; DestDir: "{#ServiceDir}"; Flags: ignoreversion
+Source: "{#PublishDir}\AirBridge.DriverInstall\AirBridge.DriverInstall.exe"; DestDir: "{#ServiceDir}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\AirBridge.Quest3.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\D3DCompiler_47_cor3.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\PenImc_cor3.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\PresentationNative_cor3.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\vcruntime140_cor3.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\AirBridge.App\wpfgfx_cor3.dll"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef IncludeLocalDriver
+; Nur kopieren. Keine Treiberregistrierung und kein Aufruf der enthaltenen Programme.
+Source: "{#DriverStage}\RTUWPSrvcLib.dll"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\RTUWPSrvcMain.exe"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\RTUWPUsbSwExt.dll"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\RTUWPWlanExt.dll"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\Rtlihvs.dll"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\TXPWR_ByRate.txt"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\TXPWR_LMT.txt"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\netrtwlanufb.cat"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\netrtwlanufb.inf"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+Source: "{#DriverStage}\rtwlanufb.sys"; DestDir: "{#DriverDest}"; Flags: ignoreversion
+#endif
 
 ; Die App wird ausschließlich über normale Verknüpfungen gestartet.
 ; Keine Ausführung im erhöhten Prozess des Installers.
@@ -118,6 +145,8 @@ const
   FileNotFound = 2;
   PathNotFound = 3;
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{879ED633-21CE-4C95-A572-013E67007A58}_is1';
+  StartupKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupName = 'QuestAirBridge';
 
   RepairOption = 0;
   MoveOption = 1;
@@ -237,6 +266,86 @@ begin
   Result := (Attr <> AttrInvalid) and ((Attr and (AttrDirectory or AttrReparsePoint)) = 0);
 end;
 
+#ifdef IncludeLocalDriver
+// Eine Reparatur darf identische Dateien ersetzen und fehlende ergänzen.
+// Die Vergleichswerte stammen aus demselben geprüften Build-Ordner.
+function DriverDigest(const Name: String): String;
+begin
+  Result := '';
+  if CompareText(Name, 'RTUWPSrvcLib.dll') = 0 then Result := '{#DriverHash("RTUWPSrvcLib.dll")}';
+  if CompareText(Name, 'RTUWPSrvcMain.exe') = 0 then Result := '{#DriverHash("RTUWPSrvcMain.exe")}';
+  if CompareText(Name, 'RTUWPUsbSwExt.dll') = 0 then Result := '{#DriverHash("RTUWPUsbSwExt.dll")}';
+  if CompareText(Name, 'RTUWPWlanExt.dll') = 0 then Result := '{#DriverHash("RTUWPWlanExt.dll")}';
+  if CompareText(Name, 'Rtlihvs.dll') = 0 then Result := '{#DriverHash("Rtlihvs.dll")}';
+  if CompareText(Name, 'TXPWR_ByRate.txt') = 0 then Result := '{#DriverHash("TXPWR_ByRate.txt")}';
+  if CompareText(Name, 'TXPWR_LMT.txt') = 0 then Result := '{#DriverHash("TXPWR_LMT.txt")}';
+  if CompareText(Name, 'netrtwlanufb.cat') = 0 then Result := '{#DriverHash("netrtwlanufb.cat")}';
+  if CompareText(Name, 'netrtwlanufb.inf') = 0 then Result := '{#DriverHash("netrtwlanufb.inf")}';
+  if CompareText(Name, 'rtwlanufb.sys') = 0 then Result := '{#DriverHash("rtwlanufb.sys")}';
+end;
+#endif
+
+function DriverFolderSafe(const Target: String): Boolean;
+var
+  Root, Folder: String;
+  Found: TFindRec;
+#ifdef IncludeLocalDriver
+  Digest: String;
+#endif
+begin
+  Result := False;
+  Root := AddBackslash(Target) + 'drivers';
+  Folder := AddBackslash(Root) + '{#DriverFolder}';
+  if not IsLocalProgramFolder(Root) then Exit;
+  if not IsLocalProgramFolder(Folder) then Exit;
+  if not DirExists(Folder) then begin
+    Result := True;
+    Exit;
+  end;
+  if not FindFirst(AddBackslash(Folder) + '*', Found) then Exit;
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then begin
+        if (Found.Attributes and AttrReparsePoint) <> 0 then Exit;
+#ifdef IncludeLocalDriver
+        if (Found.Attributes and AttrDirectory) <> 0 then Exit;
+        Digest := DriverDigest(Found.Name);
+        if Digest = '' then Exit;
+        try
+          if CompareText(GetSHA256OfFile(AddBackslash(Folder) + Found.Name), Digest) <> 0 then Exit;
+        except
+          Exit;
+        end;
+#endif
+      end;
+    until not FindNext(Found);
+    Result := True;
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// Eine Standard-Reparatur kann ein bestehendes Offline-Protokoll fortschreiben.
+// Bei der Deinstallation niemals einer Umleitung darin folgen.
+function InitializeUninstall: Boolean;
+begin
+  Result := DriverFolderSafe(ExpandConstant('{app}'));
+  if not Result then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('DriverFolderBlocked'), [ExpandConstant('{app}\drivers\{#DriverFolder}')]),
+      mbError, MB_OK, IDOK);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command, Prefix: String;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  Prefix := '"' + ExpandConstant('{app}\AirBridge.Quest3.exe') + '" ';
+  if not RegQueryStringValue(HKCU64, StartupKey, StartupName, Command) then Exit;
+  if (Command = Prefix + '--autostart') or (Command = Prefix + '--autostart-minimized') then
+    RegDeleteValue(HKCU64, StartupKey, StartupName);
+end;
+
 // Nur die klassische, maschinenweit registrierte Ausgabe erkennen. Die MSIX-
 // Testinstallation hat einen eigenen Lebenszyklus und wird hier nie angefasst.
 function ReadInstallation(var Path, Version: String): Boolean;
@@ -247,7 +356,13 @@ begin
   if not RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', Path) then Exit;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Version) then Exit;
   if (Version <> '0.4.0') and (Version <> '0.4.1') and (Version <> '0.4.2') and
-     (Version <> '{#ProductVersion}') then Exit;
+     (Version <> '0.4.3') and (Version <> '0.5.0') and (Version <> '0.5.1') and
+     (Version <> '0.5.2') and (Version <> '0.5.3') and (Version <> '0.5.4') and
+     (Version <> '0.5.5') and (Version <> '0.5.6') and (Version <> '0.5.7') and
+     (Version <> '0.5.8') and (Version <> '0.5.9') and (Version <> '0.5.10') and
+     (Version <> '0.5.11') and (Version <> '0.5.12') and (Version <> '0.5.13') and
+     (Version <> '0.5.14') and (Version <> '0.5.15') and (Version <> '0.5.16') and
+     (Version <> '0.5.17') and (Version <> '0.5.18') and (Version <> '0.5.19') and (Version <> '{#ProductVersion}') then Exit;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', Command) then Exit;
   Path := RemoveBackslashUnlessRoot(Path);
   Data := ChangeFileExt(Uninstaller, '.dat');
@@ -310,6 +425,12 @@ begin
   Target := RemoveBackslashUnlessRoot(ExpandFileName(Target));
   Result := CustomMessage('FixedPath');
   if not IsLocalProgramFolder(Target) or not IsLocalProgramFolder(ProtectedDir) then Exit;
+#ifdef IncludeLocalDriver
+  if not DriverFolderSafe(Target) then begin
+    Result := FmtMessage(CustomMessage('DriverFolderBlocked'), [AddBackslash(Target) + 'drivers\{#DriverFolder}']);
+    Exit;
+  end;
+#endif
   if IsRepair then begin
     if not SameFolder(Target, ExistingDir) then Exit;
     Result := '';

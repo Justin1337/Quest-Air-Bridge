@@ -4,11 +4,14 @@
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\packaging\Assets\QuestAirBridge.ico</ApplicationIcon>
+    <ApplicationManifest>..\AirBridge.App\App.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ZXing.Net" Version="0.16.11" PrivateAssets="all" />
     <ProjectReference Include="..\AirBridge.App\AirBridge.App.csproj" />
   </ItemGroup>
 </Project>
