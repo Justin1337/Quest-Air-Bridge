@@ -1,19 +1,36 @@
 # Quest Air Bridge für Linux
 
+[**Debian-Paket (.deb)**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) · [**Portable ZIP**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip) · [SHA-256-Prüfsummen](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt)
+
 [English](README.en.md) · [Quest Air Bridge auf GitHub](https://github.com/Justin1337/Quest-Air-Bridge)
 
 Die D-Link DWA-F18 verbindet den PC und ein Headset über ein eigenes 5-GHz-WLAN. Zum Streamen brauchst du zusätzlich eine passende Anwendung auf beiden Geräten. Die Oberfläche startet auf Deutsch. Oben rechts kannst du auf Englisch umschalten.
 
 ![Hauptfenster mit Beispieldaten](images/linux-ready.png)
 
+Für die DWA-F18 empfehlen wir **Ubuntu 26.04 LTS**. Du brauchst einen passenden Treiber und die WLAN-Firmware deiner Distribution.
+
+- **Debian-Paket (.deb)** für Ubuntu, Debian und Linux Mint auf Ubuntu-Basis.
+- **Portable ZIP** für andere Distributionen wie Fedora, Arch Linux oder openSUSE, sofern die Voraussetzungen erfüllt sind. Installiere die Abhängigkeiten über den jeweiligen Paketmanager.
+
 ## Voraussetzungen
 
-- Linux-Desktop mit Python ab 3.10, GTK 3 und NetworkManager. Die Oberfläche wurde unter Ubuntu 26.04.1 geprüft.
-- Eine DWA-F18 mit USB-Kennung `2001:3323`, einem Linux-Treiber mit AP-Unterstützung und passender Firmware. USB 2 ist zulässig. Verwende nach Möglichkeit einen schnellen direkten Anschluss.
-- Das Gerät muss frei sein. Verwende für den Internetzugang des PCs möglichst Ethernet oder einen zweiten WLAN-Adapter. NetworkManager teilt beim Start einen verfügbaren Internetzugang mit verbundenen Geräten.
+- Linux-Desktop mit Python ab 3.10, GTK 3 und NetworkManager.
+- Genau eine angeschlossene DWA-F18 mit USB-Kennung `2001:3323`, einem Linux-Treiber mit AP-Unterstützung und passender Firmware. USB 2 ist zulässig. Verwende nach Möglichkeit einen schnellen direkten Anschluss.
+- Die DWA-F18 muss frei sein. Nutze für den Internetzugang des PCs Ethernet oder einen zweiten WLAN-Adapter. NetworkManager teilt beim Start einen verfügbaren Internetzugang mit verbundenen Geräten.
 - Der Treiber muss mindestens einen der 5-GHz-Kanäle 36, 40, 44 oder 48 zum Senden freigeben. Beachte die Funkvorschriften deines tatsächlichen Standorts.
 
-## Installation unter Ubuntu und Debian
+### Treiber prüfen
+
+Mit diesem Befehl prüfst du, ob das Treibermodul die USB-Kennung `2001:3323` der DWA-F18 aufführt.
+
+```sh
+modinfo -F alias rtw89_8852au | grep -i 'v2001p3323'
+```
+
+Eine Trefferzeile bestätigt nur die Gerätekennung im Modul. **Probleme erkennen** prüft anschließend Treiber und verfügbare Kanäle. Bleibt die Ausgabe leer oder fehlt die WLAN-Schnittstelle, prüfe die Kernel- und Firmware-Aktualisierungen deiner Distribution. Weder das Debian-Paket noch das ZIP enthalten einen Treiber.
+
+## Installation
 
 ### Empfohlenes Debian-Paket
 
@@ -35,17 +52,17 @@ APT lädt fehlende Abhängigkeiten aus den Paketquellen deiner Distribution. Öf
 
 ### Portable ZIP
 
+Lade die [portable ZIP-Datei](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip) herunter. Öffne im Download-Ordner ein Terminal und prüfe die Datei mit `sha256sum Quest-Air-Bridge-0.6.0-Linux.zip`. Fahre nur fort, wenn der Wert mit der ZIP-Zeile in [SHA256SUMS.txt](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt) übereinstimmt.
+
 1. Entpacke die ZIP-Datei vollständig in einen Ordner, den du behalten möchtest.
-2. Öffne in diesem Ordner ein Terminal. Starte die App als normaler Benutzer mit `sh start.sh`.
+2. Öffne ein Terminal im Ordner mit `start.sh`. Starte die App als normaler Benutzer mit `sh start.sh`.
 3. Optional fügt `python3 -B install.py` einen Eintrag im Anwendungsmenü hinzu. Der Eintrag verweist auf diesen Ordner.
 
-Mit `sh start.sh --version` prüfst du die Version. Falls Pakete fehlen, installiere sie aus den Paketquellen. Für den WLAN-QR-Code ist `python3-qrcode` optional.
+Mit `sh start.sh --version` prüfst du die Version. Falls Pakete fehlen, installiere sie aus den Paketquellen. Für den WLAN-QR-Code ist `python3-qrcode` optional. Der folgende Befehl gilt für Ubuntu, Debian und Linux Mint auf Ubuntu-Basis.
 
 ```sh
 sudo apt install python3 python3-gi gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 librsvg2-common iw iproute2 network-manager wpasupplicant dnsmasq-base python3-qrcode
 ```
-
-Bei fehlender WLAN-Schnittstelle prüfe die Kernel- und Firmware-Aktualisierungen deiner Distribution. Auf dem getesteten Ubuntu heißt das Kernelmodul `rtw89_8852au`. Weder das Debian-Paket noch das ZIP enthalten einen Treiber.
 
 ### Aktualisieren
 
@@ -108,7 +125,7 @@ APT lässt Benutzerordner unangetastet. Ein verbliebener Autostart ist ohne inst
 
 Die App nutzt ein flüchtiges, an ihren [NetworkManager-D-Bus-Client](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/gdbus-org.freedesktop.NetworkManager.html) gebundenes Profil. Sie speichert selbst keine WLAN-Passwörter in einer Datei.
 
-Im Quellordner `linux/` führt `python3 -B -m unittest -q` die Tests aus. Mit `python3 -B build_deb.py --output publish` erstellst du das Debian-Paket und erhältst seine SHA-256-Summe. Für den Paketbau genügt die Python-Standardbibliothek ab Version 3.10.
+Mit `python3 -B build_deb.py --output publish` im Quellordner `linux/` erstellst du das Debian-Paket und erhältst seine SHA-256-Summe. Für den Paketbau genügt die Python-Standardbibliothek ab Version 3.10.
 
 Die technische Referenz für das Projekt ist [VR-AirBridge-Hotspot von AlanBacker](https://github.com/AlanBacker/VR-AirBridge-Hotspot). Das [ursprüngliche Setup für Windows](https://github.com/AlanBacker/VR-AirBridge-Hotspot/releases/tag/v1.0.4) gehört zum Referenzprojekt.
 

@@ -1,19 +1,36 @@
 # Quest Air Bridge for Linux
 
+[**Debian package (.deb)**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) · [**Portable ZIP**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip) · [SHA-256 checksums](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt)
+
 [Deutsch](README.md) · [Quest Air Bridge on GitHub](https://github.com/Justin1337/Quest-Air-Bridge)
 
 Use the D-Link DWA-F18 to connect a PC and a headset over dedicated 5 GHz Wi-Fi. Streaming requires a compatible application on both devices. Choose **EN** in the top bar to switch from German to English.
 
 ![Main window with sample data](images/linux-en.png)
 
+We recommend **Ubuntu 26.04 LTS** for the DWA-F18. You need a compatible driver and Wi-Fi firmware from your distribution.
+
+- **Debian package (.deb)** for Ubuntu, Debian and Ubuntu-based Linux Mint.
+- **Portable ZIP** for other distributions such as Fedora, Arch Linux or openSUSE if they meet the requirements. Install dependencies through your distribution’s package manager.
+
 ## Requirements
 
-- A Linux desktop with Python 3.10 or later, GTK 3 and NetworkManager. The interface was tested on Ubuntu 26.04.1.
-- A DWA-F18 with USB ID `2001:3323`, an AP-capable driver and matching firmware. USB 2 is accepted. A fast direct connection is preferable.
-- A free adapter. Use Ethernet or another Wi-Fi adapter for the PC's internet connection. Starting the hotspot shares any available internet connection through NetworkManager.
+- A Linux desktop with Python 3.10 or later, GTK 3 and NetworkManager.
+- Exactly one connected DWA-F18 with USB ID `2001:3323`, an AP-capable driver and matching firmware. USB 2 is accepted. A fast direct connection is preferable.
+- The DWA-F18 must be idle. Use Ethernet or another Wi-Fi adapter for the PC's internet connection. Starting the hotspot shares any available internet connection through NetworkManager.
 - Permission to use at least one of the 5 GHz channels 36, 40, 44 or 48 at your location. The application respects the channels allowed by Linux.
 
-## Install on Ubuntu and Debian
+### Check the driver
+
+Run this command to check whether the driver module lists the DWA-F18 USB ID `2001:3323`.
+
+```sh
+modinfo -F alias rtw89_8852au | grep -i 'v2001p3323'
+```
+
+A matching line confirms only that the module lists the device. Use **Troubleshoot** to check the driver and available channels. If there is no match or the Wi-Fi interface is missing, check for kernel and firmware updates from your distribution. Neither download includes a driver.
+
+## Installation
 
 ### Recommended Debian package
 
@@ -35,17 +52,17 @@ APT downloads missing dependencies from your distribution's repositories. Open *
 
 ### Portable ZIP
 
+Download the [portable ZIP](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip). In your download folder, run `sha256sum Quest-Air-Bridge-0.6.0-Linux.zip` in a terminal. Continue only if the result matches the ZIP entry in [SHA256SUMS.txt](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt).
+
 1. Extract the complete ZIP into a permanent folder.
-2. Open a terminal there and run `sh start.sh` as a regular user.
+2. Open a terminal in the folder containing `start.sh` and run `sh start.sh` as a regular user.
 3. Optionally run `python3 -B install.py` to add the application to your desktop's app menu. The shortcut points to the extracted folder.
 
-Check the version with `sh start.sh --version`. Install missing dependencies from your distribution's repositories. Only the Wi-Fi QR feature requires `python3-qrcode`.
+Check the version with `sh start.sh --version`. Install missing dependencies from your distribution's repositories. Only the Wi-Fi QR feature requires `python3-qrcode`. The following command is for Ubuntu, Debian and Ubuntu-based Linux Mint.
 
 ```sh
 sudo apt install python3 python3-gi gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 librsvg2-common iw iproute2 network-manager wpasupplicant dnsmasq-base python3-qrcode
 ```
-
-If the wireless interface is missing, check for kernel and firmware updates from your distribution. The tested Ubuntu system used the `rtw89_8852au` module. Neither download includes a driver.
 
 ### Update
 
@@ -106,7 +123,7 @@ APT leaves home folders untouched. A remaining login entry is inactive while the
 
 The app uses a volatile profile bound to its [NetworkManager D-Bus client](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/gdbus-org.freedesktop.NetworkManager.html). The app itself writes no Wi-Fi passwords to files.
 
-Run `python3 -B -m unittest -q` in the `linux/` source directory to run the tests. Use `python3 -B build_deb.py --output publish` to build the Debian package and print its SHA-256 checksum. The build uses only the Python 3.10+ standard library.
+Run `python3 -B build_deb.py --output publish` in the `linux/` source directory to build the Debian package and print its SHA-256 checksum. The build uses only the Python 3.10+ standard library.
 
 [AlanBacker's VR-AirBridge-Hotspot](https://github.com/AlanBacker/VR-AirBridge-Hotspot) served as a technical reference. The [original Windows installer](https://github.com/AlanBacker/VR-AirBridge-Hotspot/releases/tag/v1.0.4) belongs to that project.
 

@@ -1,18 +1,26 @@
 # Quest Air Bridge
 
-[Deutsch](README.md) · **English** · [Release notes](https://github.com/Justin1337/Quest-Air-Bridge/releases/tag/v0.6.0) · [SHA-256 checksums](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt)
+**For Windows and Linux**
+
+**Downloads** · [Windows installer (x64)](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-x64-Setup.exe) · [Linux package (.deb)](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) · [Linux (portable ZIP)](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip)
+
+[Deutsch](README.md) · **English** · [Version 0.6.0](https://github.com/Justin1337/Quest-Air-Bridge/releases/tag/v0.6.0) · [SHA-256 checksums](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt)
 
 Create a dedicated 5 GHz Wi-Fi connection between your PC and a Meta Quest with a D-Link DWA-F18. Keep the PC online through a separate Ethernet or Wi-Fi adapter. To stream a game or desktop, you also need compatible streaming software on both devices.
 
-| Windows 11 · x64 | Ubuntu · Linux |
+| Windows · x64 | Linux · DEB and ZIP |
 | --- | --- |
-| [**Download the Windows installer**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-x64-Setup.exe) · DE / EN | [**Download Debian package**](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) · [Portable ZIP](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-Linux.zip) |
 | [Installation](#installation) · [Windows driver](docs/DRIVER.md#english) | [Install on Linux](linux/README.en.md) · [Linux troubleshooting](linux/README.en.md#troubleshooting) |
 | [![Windows application](docs/images/quest-air-bridge-en.png)](docs/images/quest-air-bridge-en.png) | [![Ubuntu application](linux/images/linux-en.png)](linux/images/linux-en.png) |
 
 ## Linux
 
-To run Quest Air Bridge on Ubuntu or Debian, you need NetworkManager and Python 3.10 or later. Download the Debian package and [verify its SHA-256 checksum](linux/README.en.md#recommended-debian-package). Open a terminal in the download folder and run the following command.
+We recommend **Ubuntu 26.04 LTS** for the DWA-F18. You need a compatible driver and Wi-Fi firmware from your distribution. The app also requires Python 3.10 or later, GTK 3 and NetworkManager.
+
+- **Debian package (.deb)** for Ubuntu, Debian and Ubuntu-based Linux Mint.
+- **Portable ZIP** for other distributions such as Fedora, Arch Linux or openSUSE if they meet the requirements. Install dependencies through your distribution’s package manager.
+
+To install with APT, download the Debian package and [verify its SHA-256 checksum](linux/README.en.md#recommended-debian-package). Open a terminal in the download folder and run the following command.
 
 ```sh
 sudo apt install ./quest-air-bridge_0.6.0_all.deb
@@ -26,7 +34,7 @@ Open **Quest Air Bridge** from the app menu as a regular user. The Linux driver 
 
 ### What you need
 
-- An x64 PC running Windows 11 version 24H2 or later, a DWA-F18 with a working driver and a separate internet connection. Compatibility mode for earlier versions of Windows is experimental.
+- An x64 PC running Windows 11 version 24H2 or later, a DWA-F18 with a working driver and a separate internet connection. On Windows 10 version 2004 or later and Windows 11 before 24H2, [compatibility mode](#set-up-wi-fi) requires a Windows hotspot profile with a fixed 5 GHz band.
 - A second Wi-Fi adapter on the PC to verify the 5 GHz signal. The adapter you use to get online can do this. If you use Ethernet, the app must be able to identify exactly one other Wi-Fi adapter besides the DWA-F18.
 - You can use a USB 2.0 port. Available bandwidth may limit streaming quality.
 
@@ -34,7 +42,7 @@ Open **Quest Air Bridge** from the app menu as a regular user. The Linux driver 
 
 The [Windows installer](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/Quest-Air-Bridge-0.6.0-x64-Setup.exe) includes the app, the .NET runtime and a driver installation helper. Running the installer requires no personal certificate, PowerShell or SDK. If the Realtek driver is missing, you need the driver files separately. [Driver sources and rollback](docs/DRIVER.md#english) · [Build from source](BUILD.md)
 
-1. Verify the source and SHA-256 checksum for `Quest-Air-Bridge-0.6.0-x64-Setup.exe`. The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
+1. Download the installer from the GitHub release linked above. Open a terminal in your download folder and run `certutil -hashfile Quest-Air-Bridge-0.6.0-x64-Setup.exe SHA256`. Continue only if the result matches the installer entry in [SHA256SUMS.txt](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/SHA256SUMS.txt). The installer is unsigned. If Windows SmartScreen blocks it, cancel the installation.
 2. Double-click the installer. Approve the Windows administrator prompt and choose **English** or **Deutsch** in the language dialog. Choose a new or empty folder on a local hard drive or SSD. Network drives, drive roots and redirected folders are unsupported. You can also add a desktop shortcut.
 3. To open the app right away, select **Launch Quest Air Bridge now** on the last page and click **Finish**. You can also open **Quest Air Bridge (Desktop)** from the Start menu later. The app opens in German by default. Select **EN** for English or **DE** for German.
 4. **If the driver is missing or outdated**, connect just one DWA-F18 and select **☰ → Driver help → Install driver …**. The app checks the installed version and offers Realtek `1.27.831.2023` only if the driver is missing or older. Confirm the installation in the app and approve the Windows administrator prompt. [Driver guide](docs/DRIVER.md#english)

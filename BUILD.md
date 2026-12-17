@@ -1,6 +1,6 @@
 # Quest Air Bridge 0.6.0 bauen
 
-Diese Anleitung richtet sich an Entwickler. Für die normale Installation nutze das [klassische Windows-Setup](README.md#installation) oder die [Linux-Pakete](linux/README.md#installation-unter-ubuntu-und-debian).
+Diese Anleitung richtet sich an Entwickler. Für die normale Installation nutze das [klassische Windows-Setup](README.md#installation) oder die [Linux-Pakete](linux/README.md#installation).
 
 ## Linux
 
