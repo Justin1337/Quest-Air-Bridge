@@ -38,27 +38,86 @@ internal sealed class BeaconVerifier
     {
         try
         {
+            cancel.ThrowIfCancellationRequested();
             var ids = adapters.Select(a => a.NetworkAdapter.NetworkAdapterId).ToArray();
             var index = ReceiverIndex(ids, upstreamGuid, targetGuid);
             if (index < 0)
                 return new("Für die Funkprüfung fehlt ein eindeutig zugeordneter zweiter WLAN-Adapter.");
 
             var receiver = adapters[index];
+            var id = ids[index];
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            timeout.CancelAfter(TimeSpan.FromSeconds(8));
-            var began = DateTime.UtcNow.ToFileTimeUtc();
-            var before = await ScanAsync(receiver, ids[index], ssid, timeout.Token);
-            if (before is null)
-                return new("Windows lieferte vor dem Start keinen aktuellen WLAN-Scan. Bitte erneut prüfen.");
-            // Ein alter Eintrag der letzten Sitzung kann noch im Bericht
-            // enthalten sein. Nur ein frisch empfangener Sender belegt eine
-            // aktuelle Namenskollision. Nach Start bleibt der MAC-Abgleich Pflicht.
-            if (before.Length > 0 && await Task.Run(() => NativeBeacon.Read(ids[index], ssid, began))
-                    .WaitAsync(timeout.Token) is not null)
-                return new("Der WLAN-Name ist bereits sichtbar. Bitte einen anderen Namen wählen oder den nächsten Scan abwarten.");
-            return new("WLAN-Name ist frei.", receiver, ids[index], ssid);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            var began = DateTimeOffset.UtcNow;
+            var source = await RefreshAsync(receiver, id, ssid, timeout.Token);
+            if (source == ScanSource.Changed)
+                return new("Der WLAN-Empfänger hat sich geändert.");
+
+            bool checkBss = source == ScanSource.Native;
+            if (source == ScanSource.WinRT)
+            {
+                var previous = receiver.NetworkReport?.Timestamp ?? DateTimeOffset.MinValue;
+                began = DateTimeOffset.UtcNow;
+                ScanReport ReadReport()
+                {
+                    var report = receiver.NetworkReport;
+                    var stamp = report?.Timestamp ?? DateTimeOffset.MinValue;
+                    // Den alten Cache beim Warten nicht wiederholt durchsuchen.
+                    int count = report is null || stamp <= previous || stamp < began ? 0 :
+                        report.AvailableNetworks.Where(n => string.Equals(n.Ssid, ssid, StringComparison.Ordinal))
+                            .Take(2).Count();
+                    return new(receiver.NetworkAdapter.NetworkAdapterId, stamp, count);
+                }
+
+                timeout.Token.ThrowIfCancellationRequested();
+                var scan = receiver.ScanAsync().AsTask();
+                var matches = await WaitForReportAsync(scan, id, previous, began, ReadReport, timeout.Token);
+                if (matches is null)
+                    return new("Windows lieferte vor dem Start keinen aktuellen WLAN-Scan. Bitte erneut prüfen.");
+                if (matches > 1)
+                    return new("Mehrere Netze haben diesen WLAN-Namen. Bitte einen anderen Namen wählen.");
+                checkBss = matches == 1;
+            }
+            timeout.Token.ThrowIfCancellationRequested();
+            if (checkBss)
+            {
+                // Nach gezieltem Scan immer die BSS-Liste lesen. Bei WinRT kann
+                // ein einzelner Treffer noch aus der letzten Sitzung stammen.
+                var check = Task.Run(() => NativeBeacon.Read(id, ssid, began.ToFileTime()), cancel);
+                ObserveFault(check);
+                if (await check.WaitAsync(TimeSpan.FromSeconds(3), cancel) is not null)
+                    return new("Der WLAN-Name ist bereits sichtbar. Bitte einen anderen Namen wählen oder den nächsten Scan abwarten.");
+            }
+            cancel.ThrowIfCancellationRequested();
+            if (receiver.NetworkAdapter.NetworkAdapterId != id)
+                return new("Der WLAN-Empfänger hat sich geändert.");
+            return new("WLAN-Name ist frei.", receiver, id, ssid);
         }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
         catch (Exception ex) { return new(ScanError(ex)); }
+    }
+
+    internal enum ScanSource { Changed, Native, WinRT }
+
+    // Öffnen und Abmelden des nativen WLAN-Handles können blockieren.
+    // Nur der Zugriff auf den WinRT-Empfänger bleibt im aufrufenden Kontext.
+    private static Task<ScanSource> RefreshAsync(WiFiAdapter receiver, Guid id, string ssid, CancellationToken token) =>
+        SelectScanAsync(id, () => receiver.NetworkAdapter.NetworkAdapterId,
+            () => Task.Run(() => NativeBeacon.RefreshAsync(id, ssid, token), token), token);
+
+    // Nur eine nicht gestartete Anfrage erlaubt den WinRT-Ersatzweg.
+    // Fehler, Abbruch und Empfängerwechsel dürfen keinen zweiten Scan auslösen.
+    internal static async Task<ScanSource> SelectScanAsync(Guid expected, Func<Guid> current,
+        Func<Task<bool>> refresh, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (expected == Guid.Empty || current() != expected) return ScanSource.Changed;
+        var request = refresh();
+        ObserveFault(request);
+        bool complete = await request.WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        if (current() != expected) return ScanSource.Changed;
+        return complete ? ScanSource.Native : ScanSource.WinRT;
     }
 
     internal static int ReceiverIndex(IReadOnlyList<Guid> ids, Guid? upstream, Guid target)
@@ -82,23 +141,31 @@ internal sealed class BeaconVerifier
         if (_receiver is null) return new(BeaconState.Unknown, Detail);
         try
         {
-            if (_receiver.NetworkAdapter.NetworkAdapterId != _receiverId)
-                return new(BeaconState.Unknown, "Der WLAN-Empfänger hat sich geändert.");
-            // Der WinRT-Abschluss kann ausbleiben, obwohl Windows den
-            // Empfang bereits meldet. Der Windows-WLAN-Dienst stellt die
-            // BSS-Daten unabhängig vom Abschluss dieser Aufgabe bereit.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(12));
-            cancel.ThrowIfCancellationRequested();
-            var scan = _receiver.ScanAsync().AsTask();
-            _ = scan.ContinueWith(done => _ = done.Exception, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            var source = await RefreshAsync(_receiver, _receiverId, _ssid, timeout.Token);
+            if (source == ScanSource.Changed)
+                return new(BeaconState.Unknown, "Der WLAN-Empfänger hat sich geändert.");
+            // Auch nach Scanabschluss sind aktuelle Frequenz und BSSID Pflicht.
+            // Im WinRT-Ersatzweg können die BSS-Daten vor dem Abschluss eintreffen.
+            Task? scan = null;
+            if (source == ScanSource.WinRT)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                scan = _receiver.ScanAsync().AsTask();
+                ObserveFault(scan);
+            }
             for (int attempt = 0; attempt < 22; attempt++)
             {
-                var result = await Task.Run(() => NativeBeacon.Read(_receiverId, _ssid, startTime))
-                    .WaitAsync(timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                var check = Task.Run(() => NativeBeacon.Read(_receiverId, _ssid, startTime), timeout.Token);
+                ObserveFault(check);
+                var result = await check.WaitAsync(timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                if (scan is { IsCompleted: true }) await scan;
+                if (_receiver.NetworkAdapter.NetworkAdapterId != _receiverId)
+                    return new(BeaconState.Unknown, "Der WLAN-Empfänger hat sich geändert.");
                 if (result.HasValue) return result.Value;
-                if (scan.IsFaulted) await scan;
                 await Task.Delay(500, timeout.Token);
             }
             return new(BeaconState.Unknown, "Kein aktuelles Signal vom zweiten WLAN-Adapter erhalten.");
@@ -106,34 +173,37 @@ internal sealed class BeaconVerifier
         catch (Exception ex) { return new(BeaconState.Unknown, ScanError(ex)); }
     }
 
-    private static async Task<WiFiAvailableNetwork[]?> ScanAsync(WiFiAdapter receiver, Guid receiverId,
-        string ssid, CancellationToken deadline)
+    internal readonly record struct ScanReport(Guid Receiver, DateTimeOffset Timestamp, int Matches);
+
+    // Der Bericht kann bereits aktualisiert sein, obwohl WinRT den Abschluss
+    // noch nicht meldet. Während des Wartens keinen zweiten Scan auslösen.
+    internal static async Task<int?> WaitForReportAsync(Task scan, Guid receiver, DateTimeOffset previous,
+        DateTimeOffset began, Func<ScanReport> read, CancellationToken cancel)
     {
-        deadline.ThrowIfCancellationRequested();
-        if (receiver.NetworkAdapter.NetworkAdapterId != receiverId) return null;
-        var started = DateTimeOffset.UtcNow;
-        var scan = receiver.ScanAsync().AsTask();
-        try { await scan.WaitAsync(deadline); }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        ObserveFault(scan);
+        while (true)
         {
-            // Ein verspäteter Scan hat keine Start-/Stop-Folgen. Seinen
-            // möglichen Fehler dennoch beobachten und keinen weiteren starten.
-            _ = scan.ContinueWith(completed => _ = completed.Exception, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-            throw;
+            cancel.ThrowIfCancellationRequested();
+            if (scan.IsCompleted) await scan;
+            var report = read();
+            cancel.ThrowIfCancellationRequested();
+            if (receiver == Guid.Empty || report.Receiver != receiver ||
+                report.Timestamp > DateTimeOffset.UtcNow || report.Matches < 0)
+                return null;
+            if (report.Timestamp > previous && report.Timestamp >= began)
+            {
+                if (scan.IsCompleted) await scan;
+                return report.Matches;
+            }
+            var pause = Task.Delay(250, cancel);
+            if (scan.IsCompleted) await pause;
+            else await Task.WhenAny(scan, pause);
         }
-
-        var report = receiver.NetworkReport;
-        if (report is null || receiver.NetworkAdapter.NetworkAdapterId != receiverId ||
-            report.Timestamp < started || report.Timestamp > DateTimeOffset.UtcNow)
-            return null;
-
-        // Keine SSIDs oder MAC-Adressen aus der Umgebung protokollieren.
-        // Bereits zwei Treffer schließen eine eindeutige Bandzuordnung aus.
-        return report.AvailableNetworks
-            .Where(n => string.Equals(n.Ssid, ssid, StringComparison.Ordinal))
-            .Take(2).ToArray();
     }
+
+    private static void ObserveFault(Task task) =>
+        _ = task.ContinueWith(done => _ = done.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     internal static BeaconResult Classify(int[]? frequencies)
     {
@@ -156,7 +226,7 @@ internal sealed class BeaconVerifier
 
     private static string ScanError(Exception ex) => ex switch
     {
-        OperationCanceledException => "Windows hat die Messung abgebrochen oder das Zeitlimit ist abgelaufen.",
+        OperationCanceledException or TimeoutException => "Windows hat die Messung abgebrochen oder das Zeitlimit ist abgelaufen.",
         System.ComponentModel.Win32Exception e => $"Windows konnte das Testnetz nicht prüfen (WLAN-Fehler {e.NativeErrorCode}).",
         UnauthorizedAccessException => "Windows verweigert den WLAN-Scan. Standortzugriff prüfen und App im Vordergrund lassen.",
         _ => $"WLAN-Scan fehlgeschlagen (0x{ex.HResult:X8})."

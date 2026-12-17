@@ -68,6 +68,8 @@ var tests = new List<(string Name, Action Run)>
     ("Kompatibilitätsmodus akzeptiert nur den bestätigten 5-GHz-Namen", ProfileCases),
     ("WinRT-Adapterwahl nur über eindeutige PnP-GUID", UniqueGuidSelection),
     ("Funkprüfung nutzt ausschließlich einen eindeutigen zweiten Adapter", BeaconReceiverCases),
+    ("WinRT nur bei nicht gestartetem gezieltem WLAN-Scan", BeaconRefreshCases),
+    ("Vorprüfung erfordert einen neuen Bericht des gewählten Empfängers", BeaconReportCases),
     ("Funkprüfung akzeptiert nur einen eindeutigen 5-GHz-Empfang", BeaconFrequencyCases),
     ("Empfang gehört zur aktuellen Sitzung und zum gewählten WLAN", NativeReceptionCases),
     ("Sender bleibt trotz Windows-Filter eindeutig, zwei DWA-Kinder werden abgelehnt", SenderMirrorCases),
@@ -371,6 +373,93 @@ static void BeaconReceiverCases()
         Require(BeaconVerifier.ReceiverIndex(ids, lan, target) == -1, "Unklare oder fehlende Empfängerzuordnung akzeptiert.");
     Require(BeaconVerifier.ReceiverIndex([wlan, target], target, target) == -1,
         "DWA-F18 als eigener Uplink akzeptiert.");
+}
+
+static void BeaconRefreshCases()
+{
+    var receiver = Guid.Parse("22222222-2222-4222-8222-222222222222");
+    var other = Guid.Parse("33333333-3333-4333-8333-333333333333");
+    int calls = 0;
+    BeaconVerifier.ScanSource Select(Task<bool> result, Func<Guid>? current = null, CancellationToken token = default) =>
+        BeaconVerifier.SelectScanAsync(receiver, current ?? (() => receiver), () => { calls++; return result; }, token)
+            .GetAwaiter().GetResult();
+
+    Require(Select(Task.FromResult(true)) == BeaconVerifier.ScanSource.Native &&
+            Select(Task.FromResult(false)) == BeaconVerifier.ScanSource.WinRT && calls == 2,
+        "Gezielter Scan oder Ersatzweg falsch gewählt.");
+    Require(Select(Task.FromResult(false), () => other) == BeaconVerifier.ScanSource.Changed && calls == 2,
+        "Gezielter Scan auf falschem Empfänger.");
+    foreach (var complete in new[] { false, true })
+    {
+        int reads = 0;
+        Require(Select(Task.FromResult(complete), () => ++reads == 1 ? receiver : other)
+            == BeaconVerifier.ScanSource.Changed, "Empfängerwechsel während des Scans übersehen.");
+    }
+
+    var canceled = new CancellationToken(true);
+    RequireThrows<OperationCanceledException>(() => Select(Task.FromResult(false), token: canceled),
+        "Abgebrochene Anfrage gestartet.");
+    Require(calls == 4, "Scan nach Abbruch gestartet.");
+    RequireThrows<OperationCanceledException>(() => Select(Task.FromCanceled<bool>(canceled)),
+        "WinRT nach nativem Abbruch.");
+    RequireThrows<TimeoutException>(() => Select(Task.FromException<bool>(new TimeoutException())),
+        "WinRT nach fehlender Abschlussmeldung.");
+    RequireThrows<UnauthorizedAccessException>(() => Select(Task.FromException<bool>(new UnauthorizedAccessException())),
+        "WinRT trotz fehlender Berechtigung.");
+
+    using var stop = new CancellationTokenSource();
+    var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var checking = BeaconVerifier.SelectScanAsync(receiver, () => receiver, () => pending.Task, stop.Token);
+    stop.Cancel();
+    RequireThrows<OperationCanceledException>(() => checking.GetAwaiter().GetResult(),
+        "Offene WLAN-Anfrage blockiert den Stopp.");
+    pending.SetResult(false);
+    Require(checking.IsCanceled, "Verspätete Antwort nach Abbruch übernommen.");
+}
+
+static void BeaconReportCases()
+{
+    var receiver = Guid.Parse("22222222-2222-4222-8222-222222222222");
+    var began = DateTimeOffset.UnixEpoch;
+    var previous = began.AddSeconds(-2);
+    var fresh = new BeaconVerifier.ScanReport(receiver, began.AddSeconds(1), 0);
+    int? Read(Task scan, BeaconVerifier.ScanReport report, CancellationToken token = default) =>
+        BeaconVerifier.WaitForReportAsync(scan, receiver, previous, began, () => report, token)
+            .GetAwaiter().GetResult();
+
+    // Ein frischer Bericht genügt auch bei ausstehendem WinRT-Abschluss.
+    var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var early = BeaconVerifier.WaitForReportAsync(pending.Task, receiver, previous, began,
+        () => fresh, CancellationToken.None);
+    Require(early.IsCompletedSuccessfully && early.Result == 0, "Frischer Bericht wurde blockiert.");
+    pending.SetException(new InvalidOperationException("Verspäteter Fehler"));
+    Require(Read(Task.CompletedTask, fresh with { Matches = 1 }) == 1, "BSS-Abgleich übersprungen.");
+    Require(Read(Task.CompletedTask, fresh with { Matches = 2 }) == 2, "Mehrere Treffer übersehen.");
+    Require(Read(Task.CompletedTask, fresh with { Receiver = Guid.Empty }) is null &&
+            Read(Task.CompletedTask, fresh with { Receiver = Guid.NewGuid() }) is null &&
+            Read(Task.CompletedTask, fresh with { Timestamp = DateTimeOffset.MaxValue }) is null,
+        "Empfängerwechsel oder unmöglicher Zeitstempel akzeptiert.");
+
+    // Abschluss allein reicht nicht aus. Ein Abbruch muss bei altem Cache
+    // sofort möglich bleiben, ohne echte Zeitlimits abzuwarten.
+    foreach (var (before, stamp) in new[] { (previous, began.AddTicks(-1)), (began, began) })
+    {
+        using var stop = new CancellationTokenSource();
+        var waiting = BeaconVerifier.WaitForReportAsync(Task.CompletedTask, receiver, before, began,
+            () => fresh with { Timestamp = stamp }, stop.Token);
+        Require(!waiting.IsCompleted, "Veralteter oder unveränderter Bericht akzeptiert.");
+        stop.Cancel();
+        RequireThrows<OperationCanceledException>(() => waiting.GetAwaiter().GetResult(),
+            "Abbruch bei altem Bericht ignoriert.");
+    }
+
+    var canceled = new CancellationToken(true);
+    RequireThrows<OperationCanceledException>(() => Read(Task.CompletedTask, fresh, canceled),
+        "Abgebrochene Vorprüfung akzeptiert.");
+    RequireThrows<OperationCanceledException>(() => Read(Task.FromCanceled(canceled), fresh),
+        "WinRT-Abbruch ignoriert.");
+    RequireThrows<UnauthorizedAccessException>(() => Read(Task.FromException(new UnauthorizedAccessException()), fresh),
+        "Verweigerter Scan als Erfolg gewertet.");
 }
 
 static void BeaconFrequencyCases()
