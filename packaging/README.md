@@ -6,7 +6,7 @@
 
 Starte das Setup per Doppelklick und bestätige die Windows-Administratorabfrage. Wähle im normalen Sprachdialog Deutsch oder Englisch. Der anschließende Installationsassistent bleibt im Vordergrund. Für die Rückfrage der Deinstallation gibt er den Vordergrund frei. Die Option **Quest Air Bridge jetzt starten** ist zunächst ausgeschaltet. Beim normalen Doppelklick startet die App auf Wunsch mit den Rechten des ursprünglichen Benutzers.
 
-Das [VR-Symbol](Assets/QuestAirBridge.ico) ist im Quellpaket enthalten. Bei Änderungen erzeugt `pwsh -STA -File .\packaging\Build-Icon.ps1` die zehn Größen von 16 bis 256 Pixeln aus der [Zeichnung im Skript](Build-Icon.ps1). Für den normalen Build entfällt dieser Schritt.
+Das [VR-Symbol](Assets/QuestAirBridge.ico) ist im Quellpaket enthalten.
 
 [Build-Setup.ps1](Build-Setup.ps1) erzeugt mit [Inno Setup](QuestAirBridge.iss) die Datei `Quest-Air-Bridge-0.6.0-x64-Setup.exe`. Das Setup enthält die .NET-Laufzeit und die [Drittanbieterhinweise](../THIRD-PARTY-NOTICES.txt) zur QR-Bibliothek. Das Desktop-Symbol ist optional. Beim Standard-Build werden die Treiber separat bezogen.
 

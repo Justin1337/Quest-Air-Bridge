@@ -1,71 +1,56 @@
 # Quest Air Bridge 0.6.0 bauen
 
-Diese Anleitung richtet sich an Entwickler. Für die normale Installation nutze das [klassische Windows-Setup](README.md#installation) oder die [Linux-Pakete](linux/README.md#installation).
+Führe alle Befehle im Projektstamm aus. Für die Installation gibt es eigene Anleitungen für [Windows](README.md#installation) und [Linux](linux/README.md#installation).
 
-## Linux
+## Windows-Setup für x64
 
-Für das Debian-Paket genügt Python ab 3.10 auf einem Windows- oder Linux-Rechner. Für die grafischen Tests unter Ubuntu zusätzlich die [Linux-Abhängigkeiten](linux/README.md), `xvfb` und `xauth` installieren. Alle Befehle beginnen im Projektstamm.
-
-```sh
-python3 -B -m unittest discover -s linux -q
-python3 -B linux/build_deb.py --output publish
-xvfb-run -a /usr/bin/python3 -B linux/check_gui.py
-```
-
-Der Paketbau liest die Version aus `linux/start.sh` und verwendet nur eine feste Dateiliste. Der [Workflow](.github/workflows/check.yml) vergleicht die Versionen beider Plattformen. Der Installer installiert keine Treiber. Für die portable Ausgabe den Ordner `linux/` einschließlich `images/` gemeinsam weitergeben.
-
-## Windows
-
-- Windows x64, PowerShell 7 und [.NET SDK 10.0.405](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) gemäß [global.json](global.json)
-- [Inno Setup 6](https://jrsoftware.org/isinfo.php), lokal mit 6.5.4 und den Sprachdateien für Deutsch und Englisch geprüft
-- Für den ersten Build werden die NuGet-Pakete und die .NET-Laufzeit für win-x64 benötigt. Nur für das Offline-Setup brauchst du zusätzlich eine lokale Kopie des Realtek-Treibers.
-
-Die WPF-App erzeugt WLAN-QR-Codes mit `Net.Codecrete.QrCodeGenerator` 3.2.1. Die Oberflächentests lesen das erzeugte Bild mit `ZXing.Net` 0.16.11 zurück. Nur das Testprojekt benötigt den Decoder. Die [Drittanbieterhinweise](THIRD-PARTY-NOTICES.txt) gehören zum Setup.
-
-## Tests und Installer
-
-Die Versionsnummer in `AirBridge.App/AirBridge.App.csproj` gilt für Desktop-App, Helfer und Installationsprogramm. Bei einem Versionswechsel die bisherigen Desktop-Versionen in `ReadInstallation` in `packaging/QuestAirBridge.iss` berücksichtigen.
-
-Im Projektstamm in einer normalen PowerShell ausführen.
+Du brauchst Windows x64, PowerShell 7, das in [global.json](global.json) festgelegte [.NET SDK 10.0.405](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) und [Inno Setup 6](https://jrsoftware.org/isinfo.php) mit den Sprachdateien für Deutsch und Englisch. Beim ersten Build lädt .NET die NuGet-Pakete und die Laufzeit für `win-x64`.
 
 ```powershell
-dotnet --version
-pwsh -NoProfile -File .\packaging\Test-Setup.ps1
-dotnet run --project .\AirBridge.Tests -c Release
-dotnet run --project .\AirBridge.UiTests -c Release
-.\packaging\Build-Setup.ps1 -PassThru
+pwsh -NoProfile -File .\packaging\Build-Setup.ps1
 ```
 
-Der [optionale Gerätetest](AirBridge.Tests/README.md) mit `--hardware` prüft die tatsächliche USB-Erkennung und Schnittstellenzuordnung. Er startet keinen Hotspot. Für aktuelle Ansichten aus der echten GUI mit Beispieldaten die Oberflächentests mit `-- --images .\docs\images` aufrufen.
+Das [Buildskript](packaging/Build-Setup.ps1) erstellt beide Hilfsprogramme, bettet ihre SHA-256-Prüfsummen in die App ein und verpackt alles mit der .NET-Laufzeit. Es gibt den Pfad zu `Quest-Air-Bridge-0.6.0-x64-Setup.exe` unter `packaging/out/` und die SHA-256-Prüfsumme aus. Liegt `ISCC.exe` außerhalb des Standardordners, gib den vollständigen Pfad mit `-IsccPath` an.
 
-Der [Build](packaging/Build-Setup.ps1) veröffentlicht zuerst den ICS-Lesehelfer und den Treiberhelfer. Deren SHA-256-Prüfsummen fließen als `IcsHelperHash` und `DriverHelperHash` in den Build der Oberfläche ein. Das [Inno-Skript](packaging/QuestAirBridge.iss) verpackt die drei Programme samt .NET-Laufzeit, die WPF-Bibliotheken, die Drittanbieterhinweise und das [VR-Symbol](packaging/Assets/QuestAirBridge.ico). Die Verknüpfungen nutzen die installierte Datei `QuestAirBridge-Headset.ico`. Die Ausgabe landet unter `packaging/out/Setup-…`. Ein anderer Compilerpfad lässt sich mit `-IsccPath` angeben. `-NoRestore` nur nach erfolgreicher Wiederherstellung für denselben Zieltyp verwenden. Nach jedem Update der eingebetteten Laufzeit neu bauen und testen.
+Das reguläre Setup enthält keine Treiber. Für ein [privates Offline-Setup](packaging/README.md#optionales-offline-setup-mit-lokaler-treiberkopie) lege die zehn unveränderten Treiberdateien unter `drivers\DWA-F18-1.27.831.2023` ab und ergänze den Befehl um `-IncludeLocalDriver`. Verwende nur eine Kopie, die du dafür nutzen darfst.
 
-Die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.6.0-x64-Setup.exe` steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
+## Linux-Pakete
 
-Die einzelne Setup-Datei nutzt den Sprachdialog von Inno Setup. Skripte können die Sprache mit `/LANG=de` oder `/LANG=en` vorgeben. Bei stiller Installation bleibt die App geschlossen.
+Für beide Formate genügt Python ab 3.10 mit der Standardbibliothek. Die [Laufzeitabhängigkeiten](linux/README.md#voraussetzungen) brauchst du erst zum Starten der App. Die folgenden Befehle verwenden eine Linux-Shell.
 
-Optional prüft `dotnet run --project AirBridge.UiTests -c Release -- --soak 600` die WPF-Zeitgeber und das wiederholte Starten und Stoppen für zehn Minuten. Die simulierte Sitzung verwendet keine Funkhardware. Der Lauf protokolliert nur Zähler und den Ressourcenverbrauch des Testprozesses.
+### Debian-Paket
 
-Für einen [privaten Offline-Build](packaging/README.md#optionales-offline-setup-mit-lokaler-treiberkopie) verwende `-IncludeLocalDriver`. Nur diese Variante enthält die zehn geprüften Treiberdateien. Der reguläre Build übernimmt auch dann keine Treiberdateien, wenn der Projektordner eine lokale Kopie enthält.
+```sh
+python3 -B linux/build_deb.py --output publish
+```
 
-## Ausführung und Rückbau
+Das [Paketwerkzeug](linux/build_deb.py) erzeugt `publish/quest-air-bridge_0.6.0_all.deb` und gibt die SHA-256-Prüfsumme aus. Unter Windows funktioniert derselbe Befehl mit `python` anstelle von `python3`.
 
-Die GUI läuft mit normalen Benutzerrechten. Bei einer Neuinstallation ist ihr Ziel ein neuer oder leerer Ordner auf einem lokalen, festen Laufwerk ohne Pfadumleitung. Der ICS-Lesehelfer, der Treiberhelfer und das Deinstallationsprogramm liegen unter `%ProgramFiles%\Quest Air Bridge Desktop`.
+### Portable ZIP
 
-Die [Treiberinstallation](docs/DRIVER.md#deutsch) setzt genau eine angeschlossene DWA-F18 mit fehlendem Treiber (Windows-Code 28) oder einer älteren Version als `1.27.831.2023` voraus. **Treiber installieren …** startet nach Bestätigung und UAC den Treiberhelfer `AirBridge.DriverInstall.exe`. Er prüft das Paket und übergibt die INF-Datei gezielt für `USB\VID_2001&PID_3323` an [UpdateDriverForPlugAndPlayDevicesW](https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-updatedriverforplugandplaydevicesw). Die Installation erzwingt keinen Wechsel und startet den PC nicht neu.
+Die ZIP verwendet dieselben Laufzeitdateien wie das Debian-Paket. Hinzu kommen `install.py` für den Menüeintrag, das große Programmsymbol und die Lizenz. Die 18 Dateien liegen gemeinsam im Ordner `Quest-Air-Bridge-0.6.0-Linux`.
 
-Vor dem Update muss [PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax#export-driver) die bisherige OEM-INF samt Dateien unter `%ProgramFiles%\Quest Air Bridge Driver Recovery` sichern. Nur beim [Zurücksetzen](docs/DRIVER.md#treiber-zurücksetzen) auf derselben DWA-F18 mit zugewiesener Projektversion oder nach einem abgebrochenen Update ohne Treiberbindung (Code 28) darf der Helfer die gesicherte ältere Version gezielt einspielen. Bei einer Erstinstallation ohne Vorgänger löst er nur die Gerätebindung. Die Deinstallation lässt die Sicherung und den Windows-Treiberspeicher unangetastet.
+```sh
+python3 -B - <<'PY'
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from linux.build_deb import RUNTIME, _read
 
-Das [Kurzmenü](AirBridge.App/MainWindow.Tray.cs) nutzt den [Windows-Infobereich](https://learn.microsoft.com/en-us/windows/win32/shell/notification-area). Ein bewusst aktivierter [Autostart](AirBridge.App/StartupSettings.cs) registriert die App über den [Run-Schlüssel](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys) im aktuellen Benutzerkonto. Der Schalter entfernt den eigenen Eintrag wieder. Die Fensterwahl bleibt unter `HKCU\Software\QuestAirBridge\StartupMinimized` gespeichert. Erfolgt die Deinstallation mit einem anderen Konto, vorher den Autostart im ursprünglichen Benutzerkonto ausschalten.
+name = "Quest-Air-Bridge-0.6.0-Linux"
+out = Path("publish") / (name + ".zip")
+out.parent.mkdir(exist_ok=True)
+with ZipFile(out, "w") as archive:
+    for file in sorted((*RUNTIME, "install.py", "quest-256.png", "LICENSE")):
+        entry = ZipInfo(f"{name}/{file}")
+        entry.create_system = 3
+        entry.external_attr = (0o100755 if file == "start.sh" else 0o100644) << 16
+        archive.writestr(entry, _read(file), compress_type=ZIP_DEFLATED)
+print(out)
+PY
+```
 
-Vor der UAC-Anforderung gleicht die [ICS-Prüfung](AirBridge.Core/ElevatedIcsProbe.cs) den GUI-Pfad mit `InstallLocation` im Inno-Deinstallationseintrag der 64-Bit-Ansicht von `HKLM` ab. Den Helfer prüft sie am festen Pfad anhand des eingebetteten SHA-256-Werts. Eine lose EXE aus dem Buildordner kann deshalb die erhöhte Prüfung nicht starten.
+## Version und Lizenz
 
-Der [Leistungsmodus](README.md#leistungsmodus) startet eine zweite Instanz derselben EXE mit `--session-guard` und normalen Benutzerrechten. Der [Wächter](AirBridge.App/PerformanceGuard.cs) versucht auch bei einem unerwarteten Ende der GUI, die Änderungen an Energieplan und Prioritäten zurückzunehmen. Bleibt ein Eintrag in `%LOCALAPPDATA%\QuestAirBridge\performance-restore.json`, versucht die App beim nächsten Start die Wiederherstellung erneut.
+Die Windows-Version steht in [AirBridge.App.csproj](AirBridge.App/AirBridge.App.csproj), die Linux-Version in [start.sh](linux/start.sh). Bei einem Versionswechsel passe auch den ZIP-Namen und die unterstützten Vorgängerversionen in `ReadInstallation` im [Inno-Skript](packaging/QuestAirBridge.iss) an.
 
-Die [Prozessauswahl](AirBridge.Core/PerformanceProcesses.cs) berücksichtigt den Vordergrund und eine feste Programmliste. Vor jeder Änderung prüft der Wächter die Windows-Sitzung, die Startzeit und die Priorität des Prozesses. Die Priorität wird über dasselbe Handle gesetzt und kontrolliert. Bei unklarer Lesbarkeit bleibt die Rücknahme vorgemerkt.
-
-Die [Sitzungsüberwachung](AirBridge.Core/BridgeController.Monitor.cs) erlaubt bei vorübergehenden DNS- oder HTTPS-Fehlern und unveränderter Route und Senderzuordnung eine kurze Gegenprüfung. Nach 200 ms Wartezeit stehen dafür höchstens zwei Sekunden innerhalb des gemeinsamen Acht-Sekunden-Zeitlimits zur Verfügung.
-
-Der [Datenverlauf](AirBridge.Core/BridgeController.Traffic.cs) nutzt die Bytezähler der bestätigten Hotspot-Schnittstelle. Für jede Richtung teilt die App die insgesamt übertragenen Bits durch die Gesamtdauer der letzten bis zu 15 Messintervalle. Ein Senderwechsel, ein Zählerrücklauf oder eine Messlücke von mehr als zehn Sekunden setzt den Verlauf zurück.
-
-Für Änderungen die Sitzung stoppen, die App schließen und das [Setup erneut öffnen](README.md#bestehende-installation-ändern). Auch beim Update von 0.5.22 auf 0.6.0 bleibt der bisherige Ordner erhalten. Ein Ordnerwechsel erfordert vor der Neuinstallation die separat bestätigte Deinstallation. Zum Entfernen genügt die Option **Deinstallieren** oder **Einstellungen → Apps → Installierte Apps**. Ein bereits in Windows installierter Treiber bleibt erhalten.
+Behalte bei der Weitergabe den Urheberrechtsvermerk und die [MIT-Lizenz](LICENSE) bei. Das Windows-Setup enthält die [Drittanbieterhinweise](THIRD-PARTY-NOTICES.txt) zu `Net.Codecrete.QrCodeGenerator` 3.2.1. Beide Linux-Pakete enthalten die [Linux-Lizenzdatei](linux/LICENSE).

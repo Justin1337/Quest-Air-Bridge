@@ -18,7 +18,7 @@ public partial class MainWindow
     private (bool English, bool Resetting, bool Pending, bool Unavailable, bool Running,
         bool Desktop, PerformanceGuard.Snapshot? Snapshot) _shownPerformance;
 
-    // Die Oberfläche kann den Ablauf im Test vollständig ohne Systemänderungen prüfen.
+    // Änderungen am Leistungsprofil laufen außerhalb des UI-Threads.
     internal Func<bool, IProgress<PerformanceGuard.Snapshot>, CancellationToken, bool, Task<PerformanceGuard.Result>>
         RunPerformance { get; set; } = static (restore, report, stop, desktop) =>
             Task.Run(() => PerformanceGuard.RunAsync(restore, report, stop, desktop));

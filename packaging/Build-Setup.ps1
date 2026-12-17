@@ -64,7 +64,8 @@ try {
         New-Item -ItemType Directory -Path $destinationParent | Out-Null
         $runOptions = @()
         if ($NoRestore) { $runOptions += '--no-restore' }
-        & $dotnet run --project AirBridge.Tests -c Release @runOptions -- --stage-driver $source $destinationParent | Out-Host
+        $stager = Join-Path $PSScriptRoot 'StageDriver\StageDriver.csproj'
+        & $dotnet run --project $stager -c Release @runOptions -- $source $destinationParent | Out-Host
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $destinationParent $folder) -PathType Container)) {
             throw 'Die lokale Treiberkopie konnte nicht geprüft und bereitgestellt werden.'
         }
