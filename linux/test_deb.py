@@ -92,7 +92,7 @@ class PackageTests(unittest.TestCase):
         installed = {name.split("/")[-1] for name in files if name.startswith("usr/share/quest-air-bridge/")}
         self.assertEqual(installed, {
             "app.py", "controller.py", "details.py", "model.py", "nm_session.py", "panel.py",
-            "performance.py", "preferences.py", "probe.py", "quest.ico", "start.sh", "style.css",
+            "performance.py", "preferences.py", "probe.py", "quest-48.png", "start.sh", "style.css",
             "traffic_view.py", "tray.py", "widgets.py",
         })
         self.assertEqual(files["usr/share/doc/quest-air-bridge/copyright"], build_deb._read("LICENSE"))
@@ -111,15 +111,15 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Icon=quest-air-bridge", menu.splitlines())
         for size in (48, 256):
             image = files[f"usr/share/icons/hicolor/{size}x{size}/apps/quest-air-bridge.png"]
-            self.assertIn(image, files["usr/share/quest-air-bridge/quest.ico"])
+            self.assertEqual(image, build_deb._read(f"quest-{size}.png"))
             self.assertEqual(image[16:24], size.to_bytes(4, "big") * 2)
 
     def test_portable_source_crlf_and_unrelated_files_do_not_change_package(self):
         source = self.root / "source copy"
         source.mkdir()
-        for name in (*build_deb.RUNTIME, "LICENSE"):
+        for name in (*build_deb.RUNTIME, "quest-256.png", "LICENSE"):
             data = build_deb._read(name)
-            (source / name).write_bytes(data if name == "quest.ico" else data.replace(b"\n", b"\r\n"))
+            (source / name).write_bytes(data if name.endswith(".png") else data.replace(b"\n", b"\r\n"))
         (source / "private.txt").write_bytes(b"exclude")
         with patch.object(build_deb, "ROOT", source):
             other = build_deb.build(self.root / "second")

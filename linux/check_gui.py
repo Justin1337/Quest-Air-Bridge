@@ -69,6 +69,7 @@ class Desktop(unittest.TestCase):
 
     def test_language_and_mask(self):
         w = self.window
+        self.assertEqual((w.icon.get_width(), w.icon.get_height()), (48, 48))
         self.assertEqual(w.lang, "de")
         self.assertTrue(w.start.get_sensitive())
         w.reveal.set_active(True)

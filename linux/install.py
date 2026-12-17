@@ -18,7 +18,7 @@ def menu_path() -> Path:
     return data / ENTRY
 
 
-def menu_entry() -> bytes:
+def menu_entry(icon_name="quest-256.png") -> bytes:
     folder = preferences._APP.parent
     if not folder.is_absolute() or any(ord(c) < 32 or ord(c) == 127 for c in str(folder)):
         raise ValueError("Invalid launcher path")
@@ -26,7 +26,7 @@ def menu_entry() -> bytes:
     script = str(folder / "start.sh")
     arg = "".join("\\" + c if c in '\\"`$' else c for c in script)
     arg = arg.replace("\\", "\\\\").replace("%", "%%")
-    icon = str(folder / "quest.ico").replace("\\", "\\\\")
+    icon = str(folder / icon_name).replace("\\", "\\\\")
     return (
         "[Desktop Entry]\nType=Application\nName=Quest Air Bridge\n"
         "Comment=Manage the D-Link DWA-F18 hotspot\n"
@@ -40,7 +40,8 @@ def register(remove=False) -> bool:
     path = menu_path()
     expected = menu_entry()
     current = preferences._read(path)
-    if current not in (None, expected):
+    # Only migrate an exact match for our previous launcher in this folder.
+    if current not in (None, expected, menu_entry("quest.ico")):
         raise ValueError("Another launcher already exists")
 
     if remove:
@@ -54,9 +55,9 @@ def register(remove=False) -> bool:
             path.unlink()
         return ours or current is not None
 
-    if current is not None:
+    if current == expected:
         return False
-    for name in ("app.py", "start.sh", "quest.ico"):
+    for name in ("app.py", "start.sh", "quest-48.png", "quest-256.png"):
         if not stat.S_ISREG(preferences._APP.with_name(name).lstat().st_mode):
             raise ValueError("Unexpected application file")
     # Avoid hiding a system launcher with the same desktop ID.
@@ -67,7 +68,7 @@ def register(remove=False) -> bool:
             except FileNotFoundError:
                 continue
             raise ValueError("A system launcher already exists")
-    preferences._write(path, None, expected)
+    preferences._write(path, current, expected)
     return True
 
 

@@ -21,7 +21,7 @@ class MenuTests(unittest.TestCase):
         self.system = self.home / "system"
         self.app = self.home / "VR 100% $test" / "app.py"
         self.app.parent.mkdir()
-        for name in ("app.py", "start.sh", "quest.ico"):
+        for name in ("app.py", "start.sh", "quest-48.png", "quest-256.png"):
             self.app.with_name(name).write_bytes(b"fixture")
         self.menu = self.data / install.ENTRY
         self.auto = self.config / "autostart/quest-air-bridge.desktop"
@@ -45,6 +45,13 @@ class MenuTests(unittest.TestCase):
         self.assertFalse(install.register(remove=True))
         self.assertFalse(self.menu.exists())
         self.assertEqual(self.app.read_bytes(), b"fixture")
+
+    def test_migrate_matching_icon_only(self):
+        self.menu.parent.mkdir(parents=True)
+        self.menu.write_bytes(install.menu_entry("quest.ico"))
+        self.assertTrue(install.register())
+        self.assertEqual(self.menu.read_bytes(), install.menu_entry())
+        self.assertFalse(install.register())
 
     def test_autostart_kept_on_install_and_removed_on_request(self):
         for mode in ("normal", "minimized"):
@@ -103,7 +110,7 @@ class MenuTests(unittest.TestCase):
         app = PurePosixPath('/tmp/a %U "$test" `here` \\ b/app.py')
         with patch.object(preferences, "_APP", app):
             lines = install.menu_entry().decode().splitlines()
-        self.assertIn('Icon=/tmp/a %U "$test" `here` \\\\ b/quest.ico', lines)
+        self.assertIn('Icon=/tmp/a %U "$test" `here` \\\\ b/quest-256.png', lines)
         self.assertIn('Exec=/bin/sh "/tmp/a %%U \\\\"\\\\$test\\\\" \\\\`here\\\\` \\\\\\\\ b/start.sh"', lines)
         for bad in ("./app.py", "/tmp/bad\nExec=wrong/app.py"):
             with patch.object(preferences, "_APP", PurePosixPath(bad)), self.assertRaises(ValueError):

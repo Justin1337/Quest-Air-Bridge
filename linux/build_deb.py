@@ -10,7 +10,6 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
-import struct
 import tarfile
 import tempfile
 
@@ -29,7 +28,7 @@ DESKTOP = "usr/share/applications/io.github.Justin1337.QuestAirBridge.desktop"
 # Never recurse into the working copy. Only runtime sources belong in the package.
 RUNTIME = (
     "app.py", "controller.py", "details.py", "model.py", "nm_session.py",
-    "panel.py", "performance.py", "preferences.py", "probe.py", "quest.ico",
+    "panel.py", "performance.py", "preferences.py", "probe.py", "quest-48.png",
     "start.sh", "style.css", "traffic_view.py", "tray.py", "widgets.py",
 )
 
@@ -111,23 +110,9 @@ def _read(name: str) -> bytes:
     path = ROOT / name
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError(f"Expected a regular file: {name}")
-    if name == "quest.ico":
+    if name.endswith(".png"):
         return path.read_bytes()
     return path.read_text(encoding="utf-8").encode("utf-8")  # Normalize CRLF.
-
-
-def _png(icon: bytes, size: int) -> bytes:
-    """Reuse the original PNG frames of the multi-resolution application icon."""
-    reserved, kind, count = struct.unpack_from("<HHH", icon)
-    if (reserved, kind) == (0, 1):
-        for index in range(count):
-            w, h, length, offset = struct.unpack_from("<BB6xII", icon, 6 + 16 * index)
-            if (w or 256, h or 256) == (size, size):
-                image = icon[offset:offset + length]
-                if (len(image) == length and image.startswith(b"\x89PNG\r\n\x1a\n")
-                        and image[16:24] == struct.pack(">II", size, size)):
-                    return image
-    raise ValueError(f"Missing {size}px PNG in quest.ico")
 
 
 def _gzip(data: bytes) -> bytes:
@@ -143,7 +128,10 @@ def _payload(version: str) -> dict[str, bytes]:
     files[DESKTOP] = MENU.encode()
     for size in (48, 256):
         path = f"usr/share/icons/hicolor/{size}x{size}/apps/{PACKAGE}.png"
-        files[path] = _png(files[f"{APP}/quest.ico"], size)
+        image = _read(f"quest-{size}.png")
+        if not image.startswith(b"\x89PNG\r\n\x1a\n") or image[16:24] != size.to_bytes(4, "big") * 2:
+            raise ValueError(f"Invalid {size}px application icon")
+        files[path] = image
     files[f"{DOC}/copyright"] = _read("LICENSE")
     files[f"{DOC}/changelog.gz"] = _gzip((
         f"{PACKAGE} ({version}) stable; urgency=medium\n\n"

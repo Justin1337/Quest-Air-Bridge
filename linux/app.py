@@ -12,9 +12,10 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 try:
+    gi.require_version("GLibUnix", "2.0")
     from gi.repository import GLibUnix
     add_signal = GLibUnix.signal_add
-except (ImportError, AttributeError):
+except (ImportError, AttributeError, ValueError):
     add_signal = GLib.unix_signal_add  # Older PyGObject releases
 
 from controller import Controller
@@ -37,7 +38,8 @@ class Window(Gtk.Window):
         self.set_default_size(1000, 660)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_role("quest-air-bridge")
-        self.icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(HERE/"quest.ico"), 48, 48, True)
+        # Older GTK loaders cannot read compressed PNG frames inside Windows icons.
+        self.icon = GdkPixbuf.Pixbuf.new_from_file(str(HERE/"quest-48.png"))
         self.set_icon(self.icon)
         css = Gtk.CssProvider()
         css.load_from_path(str(HERE/"style.css"))
