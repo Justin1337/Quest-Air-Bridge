@@ -16,12 +16,12 @@ public partial class MainWindow
     private bool _hadActiveSession, _confirmingSender;
     // Der Ausgangszustand entspricht dem dynamischen UiPerfHint in XAML.
     private (bool English, bool Resetting, bool Pending, bool Unavailable, bool Running,
-        PerformanceGuard.Snapshot? Snapshot) _shownPerformance;
+        bool Desktop, PerformanceGuard.Snapshot? Snapshot) _shownPerformance;
 
     // Die Oberfläche kann den Ablauf im Test vollständig ohne Systemänderungen prüfen.
-    internal Func<bool, IProgress<PerformanceGuard.Snapshot>, CancellationToken, Task<PerformanceGuard.Result>>
-        RunPerformance { get; set; } = static (restore, report, stop) =>
-            Task.Run(() => PerformanceGuard.RunAsync(restore, report, stop));
+    internal Func<bool, IProgress<PerformanceGuard.Snapshot>, CancellationToken, bool, Task<PerformanceGuard.Result>>
+        RunPerformance { get; set; } = static (restore, report, stop, desktop) =>
+            Task.Run(() => PerformanceGuard.RunAsync(restore, report, stop, desktop));
     internal Func<bool> HasPerformanceJournal { get; set; } = static () => AirBridge.Core.PerformanceTuning.HasJournal;
 
     private bool ActiveSession => _lastStatus is { WifiActive: true, CanStop: true, MonitorActive: true } &&
@@ -61,6 +61,12 @@ public partial class MainWindow
         finally { _updatingSwitch = false; }
     }
 
+    private bool DesktopSelected => DesktopProfile.IsChecked == true;
+    private string ProfileHint => DesktopSelected ? "UiDesktopHint" : "UiPerfHint";
+
+    // Die Auswahl allein startet keinen Wächter und ändert keine Systemeinstellungen.
+    private void DesktopProfile_Changed(object sender, RoutedEventArgs e) => RenderPerformance();
+
     private void Performance_Changed(object sender, RoutedEventArgs e)
     {
         if (_updatingSwitch) return;
@@ -98,7 +104,7 @@ public partial class MainWindow
             RenderPerformance();
         });
         var result = PerformanceGuard.Result.Unavailable;
-        try { result = await RunPerformance(restoreOnly, report, session.Token); }
+        try { result = await RunPerformance(restoreOnly, report, session.Token, !restoreOnly && DesktopSelected); }
         catch (Exception) { /* Nach dem Ende zählt, ob noch Änderungen offen sind. */ }
         finally
         {
@@ -118,13 +124,14 @@ public partial class MainWindow
         bool resetting = _restoring || _guard?.IsCancellationRequested == true;
         PerformanceSwitch.IsEnabled = !resetting && !_suspended && !_checkAfterResume &&
             !_closeRequested && !_stopQueued && !_stopping;
-        var state = (_english, resetting, _restorePending, _performanceUnavailable, _guard is not null, _performance);
+        DesktopProfile.IsEnabled = PerformanceSwitch.IsEnabled && _guard is null && !_restorePending;
+        var state = (_english, resetting, _restorePending, _performanceUnavailable, _guard is not null, DesktopSelected, _performance);
         if (_shownPerformance != state)
         {
             RecoveryWarning.Visibility = _restorePending && !resetting ? Visibility.Visible : Visibility.Collapsed;
             // Ein Sprachwechsel aktualisiert die dynamische Ressource von selbst.
-            if (_shownPerformance.Pending != _restorePending)
-                PerformanceSwitch.SetResourceReference(ToolTipProperty, _restorePending ? "UiPerfRetry" : "UiPerfHint");
+            if (_shownPerformance.Pending != _restorePending || _shownPerformance.Desktop != DesktopSelected)
+                PerformanceSwitch.SetResourceReference(ToolTipProperty, _restorePending ? "UiPerfRetry" : ProfileHint);
             PerformanceInfo.Text = PerformanceMessage(resetting);
             _shownPerformance = state;
         }
@@ -138,12 +145,13 @@ public partial class MainWindow
             : _performanceUnavailable ? T("Leistungsmodus nicht aktiv. Du kannst ihn erneut einschalten.",
                                            "Performance mode is off. You can try switching it on again.")
             : _performance is { } p
-                ? (_english ? $"Raised: {p.Boosted} · lowered: {p.Lowered} · "
-                            : $"Priorität erhöht: {p.Boosted} · gesenkt: {p.Lowered} · ") +
+                ? (DesktopSelected
+                    ? T($"Desktop · Priorität erhöht: {p.Boosted} · ", $"Desktop · raised: {p.Boosted} · ")
+                    : T($"Priorität erhöht: {p.Boosted} · gesenkt: {p.Lowered} · ", $"Raised: {p.Boosted} · lowered: {p.Lowered} · ")) +
                   (p.Ultimate ? T("Ultimative Leistung", "Ultimate Performance") : PlanMessage(p.Reason)) +
                   (p.Limited ? T(" · teilweise eingeschränkt", " · partially limited") : "")
             : _guard is not null ? T("Leistungsmodus startet …", "Starting performance mode …")
-            : (string)FindResource("UiPerfHint");
+            : (string)FindResource(ProfileHint);
 
     private string PlanMessage(PowerPlanReason reason) => reason switch
     {

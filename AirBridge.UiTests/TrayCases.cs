@@ -231,7 +231,7 @@ internal static class TrayCases
         var window = new MainWindow(false, false, fake)
         {
             HasPerformanceJournal = () => calls.Count < 2,
-            RunPerformance = (restore, _, token) =>
+            RunPerformance = (restore, _, token, _) =>
             {
                 calls.Add(restore);
                 if (calls.Count > 1) return Task.FromResult(PerformanceGuard.Result.Restored);
@@ -298,7 +298,7 @@ internal static class TrayCases
         var window = new MainWindow(false, false, fake)
         {
             HasPerformanceJournal = () => false,
-            RunPerformance = (_, _, token) => { stop = token; return guard.Task; }
+            RunPerformance = (_, _, token, _) => { stop = token; return guard.Task; }
         };
         int closed = 0;
         window.Closed += (_, _) => closed++;

@@ -21,6 +21,7 @@ public static class PerformanceCases
                 Tuning.Classify("game", false, @"D:\steamapps\common\demo\game.exe", false) == null &&
                 Tuning.Classify("service", true, @"C:\Windows\service.exe", false) == null,
             "Prozessauswahl");
+        DesktopProfile();
         FocusChanges();
         FocusRecovery();
         StopWhileSaving();
@@ -535,6 +536,91 @@ public static class PerformanceCases
             "Rücknahme nach erneut lesbarer Prozesszuordnung");
     }
 
+    internal static FakeSystem DesktopSystem()
+    {
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var fake = new FakeSystem { Desktop = true, Front = 10 };
+        fake.Running.Clear();
+        void Add(int pid, string file, ProcessPriorityClass priority = Normal)
+        {
+            fake.Paths[pid] = Path.Combine(root, file);
+            fake.Running[pid] = new(pid, 1000 + pid, priority, pid == 20 ? Down : Up);
+        }
+        const string meta = @"Meta Horizon\Support\oculus-remote-desktop\RemoteDesktopCompanion.exe";
+        const string link = @"WindowsApps\Microsoft.MixedRealityLink_26.12010.11111.0_x64__8wekyb3d8bbwe\Platform\MrBackgroundHost.exe";
+        const string streamer = @"Virtual Desktop Streamer\VirtualDesktop.Streamer.exe";
+        Add(10, @"Steam\steamapps\common\demo\game.exe");
+        Add(20, @"Steam\bin\steamwebhelper.exe");
+        Add(30, @"Steam\steam.exe");
+        Add(40, link);
+        Add(50, meta);
+        Add(60, streamer);
+        Add(70, meta, ProcessPriorityClass.High);
+        Add(80, link, Down);
+        Add(90, streamer, Up);
+        return fake;
+    }
+
+    private static void DesktopProfile()
+    {
+        var fake = DesktopSystem();
+        var link = fake.Paths[40];
+        var meta = fake.Paths[50];
+        var streamer = fake.Paths[60];
+        Require(Tuning.IsListed("mrbackgroundhost", true) && Tuning.IsListed("RemoteDesktopCompanion", true) &&
+                Tuning.IsListed("VirtualDesktop.Streamer", true) && !Tuning.IsListed("steam", true) &&
+                !Tuning.IsListed("steamwebhelper", true) && !Tuning.IsListed("MrBackgroundHost"),
+            "Vorauswahl für den Arbeitsplatz");
+        bool Allowed(string path) => Tuning.Classify(Path.GetFileNameWithoutExtension(path), true, path,
+            restore: false, desktop: true) == Up;
+        Require(Allowed(link.Replace("26.12010.11111.0", "27.1.2.3")) &&
+                Allowed(meta.ToLowerInvariant()) && Allowed(streamer), "Installierte Desktop-Programme");
+        foreach (var path in new[] {
+            link.Replace("26.12010.11111.0", "27.1.2"), link.Replace("26.12010", "26.99999"),
+            link.Replace("26.12010", "26.+12010"), link.Replace("8wekyb3d8bbwe", "other"),
+            link.Replace("_x64__", "_x86__"), link.Replace("Platform", "Other"),
+            meta.Replace("Meta Horizon", "Other"), meta + ".com", @"D:\Temp\RemoteDesktopCompanion.exe",
+            streamer.Replace("Virtual Desktop Streamer", "Copy"), fake.Paths[10], fake.Paths[20], fake.Paths[30] })
+            Require(!Allowed(path), "Fremder Installationsort oder Spieleprozess im Arbeitsprofil");
+
+        var original = fake.Running.ToArray();
+        using (var desktop = new Tuning(fake))
+        {
+            desktop.Refresh();
+            fake.Front = 20;
+            desktop.Refresh();
+            Require(desktop.BoostedCount == 3 && desktop.LoweredCount == 0 && desktop.UltimateActive &&
+                    !desktop.HadErrors && fake.Edits == 4 && fake.Log!.Processes.Select(c => c.Pid)
+                        .Order().SequenceEqual(new[] { 40, 50, 60 }), "Fokuswechsel im Arbeitsprofil");
+            Require(original.All(p => fake.Running[p.Key].Priority ==
+                (p.Key is 40 or 50 or 60 ? Up : p.Value.Priority)), "Abweichende Priorität verändert");
+            fake.Running[40] = fake.Running[40] with { Priority = ProcessPriorityClass.High };
+            desktop.Refresh();
+            Require(desktop.BoostedCount == 2, "Manuelle Wahl während der Sitzung");
+        }
+        Require(fake.Log == null && fake.Active == Original && fake.Running[40].Priority == ProcessPriorityClass.High &&
+                fake.Running[50].Priority == Normal && fake.Running[60].Priority == Normal,
+            "Rücknahme respektiert manuelle Priorität");
+
+        // Abbruch ohne Dispose. Ein Neustart im anderen Profil muss alle
+        // gesicherten Werte zurücknehmen, bevor er neue Änderungen vornehmen darf.
+        foreach (bool desktop in new[] { true, false })
+        {
+            fake = DesktopSystem();
+            fake.Desktop = desktop;
+            new Tuning(fake).Refresh();
+            var expected = desktop ? new[] { 40, 50, 60 } : new[] { 10, 20, 30, 60 };
+            Require(fake.Log!.Processes.Select(c => c.Pid).Order().SequenceEqual(expected),
+                "Unabhängige Auswahl beider Profile");
+            fake.Desktop = !desktop;
+            fake.Front = 20;
+            using var next = new Tuning(fake);
+            next.RestoreStale();
+            Require(!next.RestorePending && !next.HadErrors && fake.Active == Original && fake.Log == null &&
+                original.All(p => fake.Running[p.Key] == p.Value), "Rücknahme nach Profilwechsel und Abbruch");
+        }
+    }
+
     private static void Require(bool ok, string step)
     {
         if (!ok) throw new InvalidOperationException("Leistungsmodus: " + step);
@@ -560,6 +646,9 @@ public static class PerformanceCases
         internal Action? AfterSave { get; set; }
         internal Action? OnPlanCheck { get; set; }
         internal int Edits, Selections, PlanRestoreAttempts, PlanRestoreFailures;
+        internal bool Desktop;
+        internal int Front;
+        internal readonly Dictionary<int, string> Paths = [];
         internal readonly Dictionary<int, Tuning.Candidate> Running = new()
         {
             [10] = new(10, 123, Normal, Up),
@@ -577,7 +666,10 @@ public static class PerformanceCases
         {
             BeforeRead?.Invoke(pid);
             if (pid == UnreadablePid) throw new IOException();
-            return Running.TryGetValue(pid, out var item) && (forRestore || item.Eligible) ? item : null;
+            if (!Running.TryGetValue(pid, out var item)) return null;
+            if (!Paths.TryGetValue(pid, out var path)) return forRestore || item.Eligible ? item : null;
+            var target = Tuning.SelectPriority(path, pid, Front, forRestore, Desktop, out bool eligible);
+            return target.HasValue ? item with { Target = target.Value, Eligible = eligible } : null;
         }
         public Guid? SelectUltimate(Guid active) { Selections++; return NoUltimate ? null : Ultimate; }
         public bool IsUltimate(Guid id)
@@ -605,7 +697,7 @@ public static class PerformanceCases
             var current = Read(c.Pid, restore);
             if (current is null || current.Born != c.Born || current.Target != c.After ||
                 current.Priority != (restore ? c.After : c.Before)) return false;
-            Running[c.Pid] = current with { Priority = restore ? c.Before : c.After };
+            Running[c.Pid] = Running[c.Pid] with { Priority = restore ? c.Before : c.After };
             Edits++;
             return true;
         }

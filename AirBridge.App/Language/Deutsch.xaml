@@ -83,6 +83,9 @@
     <sys:String x:Key="UiQrPrivacy">Der Code enthält dein Passwort. Er verschwindet nach einer Minute oder beim Fensterwechsel. Ohne QR-Scanner gib das Passwort auf der Quest ein.</sys:String>
     <sys:String x:Key="UiQrHide">Code ausblenden</sys:String>
     <sys:String x:Key="UiPerformance">Leistungsmodus</sys:String>
+    <sys:String x:Key="UiDesktopProfile">Desktop-Arbeit</sys:String>
+    <sys:String x:Key="UiDesktopPick">Wähle das Profil vor dem Einschalten. Zum Wechseln den Leistungsmodus kurz ausschalten.</sys:String>
+    <sys:String x:Key="UiDesktopHint">Bevorzugt die Desktop-Übertragung, etwa mit Mixed Reality Link. Spiele bleiben unverändert. Kann mehr Strom verbrauchen.</sys:String>
     <sys:String x:Key="UiPerfHint">Wirkt sofort, auch vor dem WLAN-Start. Priorisiert Spiel und Streaming. Kann den Stromverbrauch erhöhen.</sys:String>
     <sys:String x:Key="UiPerfRetry">Rücknahme noch offen. Unter ☰ → Leistungsmodus erneut auf den Schalter klicken.</sys:String>
 </ResourceDictionary>

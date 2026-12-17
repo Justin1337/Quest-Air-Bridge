@@ -115,13 +115,17 @@ Use **Tab** to move through the quick menu. Press **Space** to toggle the select
 
 **Performance mode** is off by default. The switch in the quick menu and under **☰** takes effect immediately, even before Wi-Fi starts. Power consumption may increase.
 
+**For virtual monitors**, open **☰ → Help & details**, check **Desktop work**, then turn on performance mode. No game needs to be running. To change profiles, turn performance mode off first. The selection lasts until you close the app.
+
+This profile only considers Mixed Reality Link, Meta Remote Desktop and Virtual Desktop Streamer in supported Windows installation folders. It raises priority from Normal to Above Normal. Processes already running at higher priority, games and other apps keep their current priorities. The counter shows how many processes actually received a boost. The power plan rules apply to both profiles.
+
 If Windows temporarily loses track of the transmitter, the Wi-Fi icon turns red and the app hides the QR code and traffic rate. The app checks once more. If the internet check just succeeded, it waits 200 milliseconds and checks only the local transmitter, adapter and route. Performance mode stays on if the check confirms the current session. Otherwise the app restores your previous settings. You can turn the mode off at any time.
 
 - **Power plan** · When the PC is plugged in, the app can activate an existing **Ultimate Performance** plan. If you unplug the PC, the app reverses its plan change at the next check. To use that plan again after plugging in, turn performance mode off and back on.
 - **Plan status** · Open **☰ → Performance mode** or hover over the switch in the quick menu to check the plan. The message tells you if Windows could not confirm AC power, no suitable plan was found, the plan changed outside the app, or reading or switching the plan failed. The app preserves any plan you choose in Windows.
-- **Priorities** · The app can raise the priority of Steam, SteamVR, the Meta VR server, Virtual Desktop Streamer, ALVR Dashboard and foreground games from `steamapps\common`. It can lower the priority of Steam WebHelper, Epic WebHelper and OneDrive Standalone Updater when they run in the background. It never uses real-time priority and cannot guarantee a particular latency. [Full list and selection rules](AirBridge.Core/PerformanceTuning.cs)
+- **Default profile** · The app can raise the priority of Steam, SteamVR, the Meta VR server, Virtual Desktop Streamer, ALVR Dashboard and foreground games from `steamapps\common`. It can lower the priority of Steam WebHelper, Epic WebHelper and OneDrive Standalone Updater when they run in the background. It never uses real-time priority and cannot guarantee a particular latency. [Full list and selection rules](AirBridge.Core/PerformanceTuning.cs)
 
-The app checks which window is active about every eight seconds. If you switch from your game to another app, the next check restores the game's previous priority. Streaming apps keep their priority boost. If the check detects a priority change you made, it leaves that process alone.
+The default profile checks which window is active about every eight seconds. If you switch from your game to another app, the next check restores the game's previous priority. Streaming apps keep their priority boost. If the check detects a priority change you made, it leaves that process alone.
 
 When you turn the mode off, stop the session or close the app, a separate process restores your previous settings. An orange warning appears only if restoration is pending. Select the switch again to retry. The app also retries the next time it opens. After recovery, you can turn the mode back on.
 

@@ -60,7 +60,8 @@ public sealed class PerformanceTuning : IDisposable
     public bool RestorePending => _unreadable || _unsaved || _plan != null || _changes.Count > 0;
     public static bool HasJournal => File.Exists(WindowsSystem.JournalFile);
 
-    public PerformanceTuning() : this(new WindowsSystem()) { }
+    public PerformanceTuning() : this(false) { }
+    public PerformanceTuning(bool desktop) : this(new WindowsSystem(desktop)) { }
     internal PerformanceTuning(ISystem system) => _system = system;
 
     // Kein Journalinhalt wird als Programmname oder Befehl ausgeführt.
@@ -367,13 +368,50 @@ public sealed class PerformanceTuning : IDisposable
         "steamwebhelper", "OneDriveStandaloneUpdater", "EpicWebHelper"
     };
 
-    internal static bool IsListed(ReadOnlySpan<char> name) =>
-        Hosts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name) ||
-        Background.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name);
-
-    internal static ProcessPriorityClass? Classify(string name, bool front, string? path, bool restore)
+    private static readonly HashSet<string> DesktopHosts = new(StringComparer.OrdinalIgnoreCase)
     {
+        "MrBackgroundHost", "RemoteDesktopCompanion", "VirtualDesktop.Streamer"
+    };
+
+    internal static bool IsListed(ReadOnlySpan<char> name, bool desktop = false) => desktop
+        ? DesktopHosts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name)
+        : Hosts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name) ||
+          Background.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name);
+
+    // Beim Arbeiten reicht der Dateiname nicht. Nur die bekannten Installationsorte
+    // zulassen, beim Store-Paket darf sich ausschließlich die Version ändern.
+    private static readonly string ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    private static bool DesktopHost(string name, string? path)
+    {
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        if (path is null || ProgramFiles.Length == 0 || !DesktopHosts.Contains(name) ||
+            !path.StartsWith(ProgramFiles, comparison)) return false;
+        var relative = path.AsSpan(ProgramFiles.Length);
+        if (name.Equals("RemoteDesktopCompanion", comparison))
+            return relative.Equals(@"\Meta Horizon\Support\oculus-remote-desktop\RemoteDesktopCompanion.exe", comparison);
+        if (name.Equals("VirtualDesktop.Streamer", comparison))
+            return relative.Equals(@"\Virtual Desktop Streamer\VirtualDesktop.Streamer.exe", comparison);
+
+        const string prefix = @"\WindowsApps\Microsoft.MixedRealityLink_";
+        const string suffix = @"_x64__8wekyb3d8bbwe\Platform\MrBackgroundHost.exe";
+        if (relative.Length <= prefix.Length + suffix.Length || !relative.StartsWith(prefix, comparison) ||
+            !relative.EndsWith(suffix, comparison)) return false;
+        var digits = relative[prefix.Length..^suffix.Length];
+        return Version.TryParse(digits, out var version) && version.Revision >= 0 &&
+            version.Major <= ushort.MaxValue && version.Minor <= ushort.MaxValue &&
+            version.Build <= ushort.MaxValue && version.Revision <= ushort.MaxValue &&
+            digits.SequenceEqual(version.ToString());
+    }
+
+    internal static ProcessPriorityClass? Classify(string name, bool front, string? path, bool restore,
+        bool desktop = false)
+    {
+        // Ein Altjournal kann aus beiden Profilen stammen. Neue Änderungen
+        // im Arbeitsprofil betreffen nur die Desktop-Übertragung, nie Spiele.
+        if (desktop && !restore)
+            return DesktopHost(name, path) ? ProcessPriorityClass.AboveNormal : null;
         if (Hosts.Contains(name)) return ProcessPriorityClass.AboveNormal;
+        if (restore && DesktopHost(name, path)) return ProcessPriorityClass.AboveNormal;
         if (Background.Contains(name)) return !front || restore ? ProcessPriorityClass.BelowNormal : null;
         if ((front || restore) && path is not null &&
             path.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) &&
@@ -384,7 +422,19 @@ public sealed class PerformanceTuning : IDisposable
         return null;
     }
 
-    private sealed class WindowsSystem : ISystem
+    // Beim Zurücksetzen zählt die ursprüngliche Zuordnung auch dann,
+    // wenn sich Fokus oder Profil seit dem Schreiben geändert haben.
+    internal static ProcessPriorityClass? SelectPriority(string path, int pid, int front, bool forRestore,
+        bool desktop, out bool eligible)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var active = Classify(name, front == pid, path, restore: false, desktop);
+        eligible = active.HasValue && (front > 0 || active != ProcessPriorityClass.BelowNormal);
+        if (eligible) return active;
+        return forRestore ? Classify(name, front == pid, path, restore: true) : null;
+    }
+
+    private sealed class WindowsSystem(bool desktop) : ISystem
     {
         private static readonly Guid Ultimate = new("e9a42b02-d5df-448d-aa00-03f14749eb61");
         private static readonly Guid Processor = new("54533251-82be-4824-96c1-47b60b740d00");
@@ -443,9 +493,9 @@ public sealed class PerformanceTuning : IDisposable
 
         private readonly List<int> _candidates = new(16);
         public IEnumerable<int> Candidates() =>
-            PerformanceProcesses.Candidates(PerformanceProcesses.Foreground(), _candidates);
-        public Candidate? Read(int pid, bool forRestore) => PerformanceProcesses.Read(pid, forRestore);
-        public bool SetPriority(Change change, bool restore) => PerformanceProcesses.SetPriority(change, restore);
+            PerformanceProcesses.Candidates(desktop ? 0 : PerformanceProcesses.Foreground(), _candidates, desktop);
+        public Candidate? Read(int pid, bool forRestore) => PerformanceProcesses.Read(pid, forRestore, desktop);
+        public bool SetPriority(Change change, bool restore) => PerformanceProcesses.SetPriority(change, restore, desktop);
 
         internal static readonly string JournalFile = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

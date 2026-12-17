@@ -83,6 +83,9 @@
     <sys:String x:Key="UiQrPrivacy">This code includes your password. It disappears after a minute or when you switch windows. If your headset has no QR scanner, enter the password manually.</sys:String>
     <sys:String x:Key="UiQrHide">Hide code</sys:String>
     <sys:String x:Key="UiPerformance">Performance mode</sys:String>
+    <sys:String x:Key="UiDesktopProfile">Desktop work</sys:String>
+    <sys:String x:Key="UiDesktopPick">Select a profile before turning performance mode on. Turn it off to switch profiles.</sys:String>
+    <sys:String x:Key="UiDesktopHint">Prioritizes desktop streaming, including Mixed Reality Link. Leaves games unchanged. May increase power use.</sys:String>
     <sys:String x:Key="UiPerfHint">Takes effect immediately, even before Wi-Fi starts. Prioritizes games and streaming. May increase power use.</sys:String>
     <sys:String x:Key="UiPerfRetry">Restoration pending. Go to ☰ → Performance mode and click the switch again.</sys:String>
 </ResourceDictionary>

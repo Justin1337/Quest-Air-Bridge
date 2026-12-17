@@ -400,7 +400,7 @@ internal static partial class SessionUiCases
             var done = new TaskCompletionSource<PerformanceGuard.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
             CancellationToken guard = default;
             window.HasPerformanceJournal = () => false;
-            window.RunPerformance = (_, _, token) => { guard = token; return done.Task; };
+            window.RunPerformance = (_, _, token, _) => { guard = token; return done.Task; };
             window.RunQuickAction(TrayMenu.Action.Performance);
             session.Diagnosis = Task.FromResult(Active);
             Click(window.DiagnoseButton);
@@ -458,7 +458,7 @@ internal static partial class SessionUiCases
         CancellationToken guard = default;
         int calls = 0;
         window.HasPerformanceJournal = () => false;
-        window.RunPerformance = (restore, _, token) =>
+        window.RunPerformance = (restore, _, token, _) =>
         {
             calls++;
             guard = token;

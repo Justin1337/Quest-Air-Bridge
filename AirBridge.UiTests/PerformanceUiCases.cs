@@ -16,9 +16,9 @@ internal static class PerformanceUiCases
         var window = new MainWindow(false, false, session)
         {
             HasPerformanceJournal = () => journal,
-            RunPerformance = (restoreOnly, progress, token) =>
+            RunPerformance = (restoreOnly, progress, token, desktop) =>
             {
-                var call = new GuardCall(restoreOnly, progress, token);
+                var call = new GuardCall(restoreOnly, progress, token, desktop);
                 calls.Enqueue(call);
                 return call.Done.Task;
             }
@@ -57,6 +57,7 @@ internal static class PerformanceUiCases
         async Task RoundTripAsync()
         {
             var call = Enable();
+            Check(!call.Desktop && !window.DesktopProfile.IsEnabled, "Standardprofil bleibt bei laufendem Wächter fest");
             call.Progress.Report(new(2, 1, false, false));
             await Dispatcher.Yield(DispatcherPriority.Background);
             Check(toggle.IsChecked == true && !Warning() && window.PerformanceInfo.Text.Contains('2'),
@@ -118,6 +119,34 @@ internal static class PerformanceUiCases
         Click(window.DiagnoseButton);
         Click(window.MenuButton);
         await RoundTripAsync();
+        var desktop = window.DesktopProfile;
+        Check(desktop.IsChecked == false && desktop.IsEnabled, "Arbeitsprofil ist optional");
+        AssistiveInput.Toggle(desktop);
+        foreach (bool english in new[] { true, false })
+        {
+            window.SetLanguage(english);
+            var hint = (string)window.FindResource("UiDesktopHint");
+            Check(desktop.IsChecked == true && calls.Count == 0 && window.PerformanceInfo.Text == hint &&
+                  (string)toggle.ToolTip == hint, "Profilwahl und Sprachwechsel ohne Systemänderung");
+        }
+        window.RunQuickAction(TrayMenu.Action.Performance);
+        var work = calls.Dequeue();
+        Check(work.Desktop && !work.RestoreOnly && !desktop.IsEnabled, "Kurzmenü beachtet Arbeitsprofil");
+        work.Progress.Report(new(1, 0, false, false));
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        Check(window.PerformanceInfo.Text.StartsWith("Desktop · Priorität erhöht: 1"), "Aktives Arbeitsprofil");
+        Switch(false);
+        Check(!desktop.IsEnabled && work.Stop.IsCancellationRequested, "Kein Wechsel während der Rücknahme");
+        work.Done.SetResult(Result.Restored);
+        await WaitForOffAsync();
+        Check(desktop.IsEnabled && desktop.IsChecked == true, "Arbeitsprofil bleibt bis zum Schließen wählbar");
+        var again = Enable();
+        Check(again.Desktop, "Zweiter Start verwendet dasselbe Arbeitsprofil");
+        Switch(false);
+        again.Done.SetResult(Result.Restored);
+        await WaitForOffAsync();
+        AssistiveInput.Toggle(desktop);
+        Check(desktop.IsChecked == false && calls.Count == 0, "Rückkehr zum Standardprofil");
         Check(session.Starts == 0 && session.Stops == 0, "Leistungsmodus vor dem ersten WLAN-Start");
         AssistiveInput.Toggle(toggle);
         var accessible = calls.Dequeue();
@@ -230,7 +259,7 @@ internal static class PerformanceUiCases
         if (!success) throw new InvalidOperationException("WPF-Leistungsmodus: " + step);
     }
 
-    private sealed record GuardCall(bool RestoreOnly, IProgress<PerformanceGuard.Snapshot> Progress, CancellationToken Stop)
+    private sealed record GuardCall(bool RestoreOnly, IProgress<PerformanceGuard.Snapshot> Progress, CancellationToken Stop, bool Desktop)
     {
         internal TaskCompletionSource<Result> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

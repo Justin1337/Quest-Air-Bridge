@@ -12,7 +12,8 @@ internal static class GuardCases
     internal static void Run()
     {
         foreach (var mode in new[] { "cancel", "stop", "async-stop", "crash", "crash-save", "retry",
-                     "restore", "blocked", "restore-blocked", "unavailable" })
+                     "restore", "blocked", "restore-blocked", "unavailable",
+                     "desktop-stop", "desktop-crash", "desktop-restore" })
         {
             var id = Guid.NewGuid();
             using var verified = new EventWaitHandle(false, EventResetMode.ManualReset, EventName(id));
@@ -25,7 +26,8 @@ internal static class GuardCases
             info.Environment[TestId] = id.ToString("N");
             info.Environment[TestMode] = mode;
             using var owner = Process.Start(info) ?? throw new IOException();
-            if (!owner.WaitForExit(20_000) || owner.ExitCode != (mode is "crash" or "crash-save" ? CrashCode : 0))
+            bool crash = mode is "crash" or "crash-save" or "desktop-crash";
+            if (!owner.WaitForExit(20_000) || owner.ExitCode != (crash ? CrashCode : 0))
                 throw new InvalidOperationException($"Wächtertest: Elternprozess {mode}");
             if (mode == "cancel" ? verified.WaitOne(0) : !verified.WaitOne(10_000))
                 throw new InvalidOperationException($"Wächtertest: Rücknahme {mode}");
@@ -52,7 +54,8 @@ internal static class GuardCases
             // Im asynchronen WPF-Pfad fehlt die Bestätigung des Netzbetriebs.
             // Nur die beiden simulierten Prozessprioritäten dürfen sich ändern.
             bool noAc = mode == "async-stop";
-            var fake = new PerformanceCases.FakeSystem { OnAc = !noAc };
+            bool desktopTest = mode.StartsWith("desktop-", StringComparison.Ordinal);
+            var fake = desktopTest ? PerformanceCases.DesktopSystem() : new PerformanceCases.FakeSystem { OnAc = !noAc };
             var originalPlan = fake.Active;
             var originalProcesses = fake.Running.ToArray();
             bool exitedDuringSave = false;
@@ -71,23 +74,27 @@ internal static class GuardCases
                 };
             }
             // Bei reiner Rücknahme stammt das Journal von einer unterbrochenen Sitzung.
-            if (mode is "restore" or "restore-blocked") new PerformanceTuning(fake).Refresh();
+            if (mode is "restore" or "restore-blocked" or "desktop-restore") new PerformanceTuning(fake).Refresh();
             fake.PlanRestoreFailures = mode switch
             {
                 "retry" or "restore" => 1,
                 "blocked" or "restore-blocked" => 2,
                 _ => 0
             };
-            guardCode = PerformanceGuard.Watch(owner, started, () => mode == "unavailable"
-                ? throw new InvalidOperationException("Simulierter Startfehler")
-                : new PerformanceTuning(fake));
+            guardCode = PerformanceGuard.Watch(owner, started, desktop =>
+            {
+                if (mode == "unavailable" || desktop != (desktopTest && mode != "desktop-restore"))
+                    throw new InvalidOperationException("Simulierter Startfehler oder falsches Leistungsprofil");
+                fake.Desktop = desktop;
+                return new PerformanceTuning(fake);
+            });
             if (mode == "unavailable")
             {
                 if (guardCode == 1 && fake.Edits == 0 && fake.Log is null) verified.Set();
                 return true;
             }
             if (mode == "crash-save" && !exitedDuringSave) return true;
-            int expectedEdits = mode == "crash-save" ? 2 : noAc ? 4 : 6;
+            int expectedEdits = desktopTest ? 8 : mode == "crash-save" ? 2 : noAc ? 4 : 6;
             // Nach zwei Fehlschlägen muss nur der ursprüngliche Plan im Journal bleiben.
             var expected = mode is "blocked" or "restore-blocked"
                 ? guardCode == 3 && fake.Edits == 5 && fake.Log is { Processes.Length: 0, Power: { } plan } &&
@@ -109,13 +116,13 @@ internal static class GuardCases
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         if (mode == "cancel") stop.Cancel();
         var report = new SessionReport(mode, stop);
-        bool restoreOnly = mode is "restore" or "restore-blocked";
+        bool restoreOnly = mode is "restore" or "restore-blocked" or "desktop-restore";
         // Derselbe Elternpfad wie in WPF. Der Stopp erfolgt auch einmal asynchron
         // über Progress, während RunAsync auf die nächste Pipe-Zeile wartet.
         var task = mode is "async-stop" or "crash-save"
             ? Task.Run(() => PerformanceGuard.RunAsync(false,
                 new Progress<PerformanceGuard.Snapshot>(report.Report), stop.Token))
-            : PerformanceGuard.RunAsync(restoreOnly, report, stop.Token);
+            : PerformanceGuard.RunAsync(restoreOnly, report, stop.Token, desktop: mode.StartsWith("desktop-", StringComparison.Ordinal));
         if (saved?.WaitOne(10_000) == true) Environment.Exit(CrashCode);
         if (mode == "cancel" && !task.IsCompletedSuccessfully) return 2;
         var result = task.GetAwaiter().GetResult();
@@ -136,14 +143,17 @@ internal static class GuardCases
 
         public void Report(PerformanceGuard.Snapshot snapshot)
         {
-            var expected = mode == "async-stop"
-                ? new PerformanceGuard.Snapshot(1, 1, false, false, PowerPlanReason.NoAcConfirmed)
-                : new PerformanceGuard.Snapshot(1, 1, true, false, PowerPlanReason.Unknown);
+            var expected = mode switch
+            {
+                "async-stop" => new PerformanceGuard.Snapshot(1, 1, false, false, PowerPlanReason.NoAcConfirmed),
+                "desktop-stop" or "desktop-crash" => new PerformanceGuard.Snapshot(3, 0, true, false),
+                _ => new PerformanceGuard.Snapshot(1, 1, true, false)
+            };
             if (snapshot != expected)
                 throw new InvalidOperationException("Unerwarteter Leistungsstatus im Test");
             Count++;
             // Nur der eigens gestartete Test-Elternprozess endet ohne Cancel oder Dispose.
-            if (mode == "crash") Environment.Exit(CrashCode);
+            if (mode is "crash" or "desktop-crash") Environment.Exit(CrashCode);
             stop.Cancel();
         }
     }

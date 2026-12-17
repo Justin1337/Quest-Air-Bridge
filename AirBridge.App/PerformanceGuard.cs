@@ -16,7 +16,7 @@ internal static class PerformanceGuard
     private static readonly Encoding PipeEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     internal static async Task<Result> RunAsync(bool restoreOnly, IProgress<Snapshot> progress,
-        CancellationToken stop)
+        CancellationToken stop, bool desktop = false)
     {
         if (stop.IsCancellationRequested) return Result.Restored;
         using var owner = Process.GetCurrentProcess();
@@ -42,7 +42,7 @@ internal static class PerformanceGuard
         try
         {
             bool restore = restoreOnly || stop.IsCancellationRequested;
-            await input.WriteLineAsync(restore ? "restore" : "session").ConfigureAwait(false);
+            await input.WriteLineAsync(restore ? "restore" : desktop ? "desktop" : "session").ConfigureAwait(false);
             await input.FlushAsync().ConfigureAwait(false);
             // Nur eine laufende Sitzung hält die Pipe offen. EOF löst die Rücknahme aus.
             if (restore) CloseInput();
@@ -69,7 +69,7 @@ internal static class PerformanceGuard
         catch (ObjectDisposedException) { }
     }
 
-    internal static int Watch(int ownerId, long started, Func<PerformanceTuning>? createTuning = null)
+    internal static int Watch(int ownerId, long started, Func<bool, PerformanceTuning>? createTuning = null)
     {
         try
         {
@@ -89,12 +89,13 @@ internal static class PerformanceGuard
                 using var input = new StreamReader(Console.OpenStandardInput(), PipeEncoding,
                     detectEncodingFromByteOrderMarks: true);
                 var command = input.ReadLine();
-                if (command is not ("restore" or "session") || owner.HasExited) return 1;
-                var tuning = createTuning is null ? new PerformanceTuning() : createTuning();
+                if (command is not ("restore" or "session" or "desktop") || owner.HasExited) return 1;
+                bool desktop = command == "desktop";
+                var tuning = createTuning is null ? new PerformanceTuning(desktop) : createTuning(desktop);
                 try
                 {
                     tuning.RestoreStale();
-                    if (command == "session" && !tuning.Finished)
+                    if (command != "restore" && !tuning.Finished)
                     {
                         using var output = Console.OpenStandardOutput();
                         var closed = Task.Run(() => WaitForStop(input));

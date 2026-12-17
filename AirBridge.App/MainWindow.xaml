@@ -437,7 +437,41 @@
                                         <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,10,0">
-                                        <TextBlock Text="{DynamicResource UiPerformance}" FontWeight="SemiBold" FontSize="13"/>
+                                        <DockPanel>
+                                            <CheckBox x:Name="DesktopProfile" DockPanel.Dock="Right" FontSize="12"
+                                                      Content="{DynamicResource UiDesktopProfile}" Foreground="#E8F8FF"
+                                                      AutomationProperties.Name="{DynamicResource UiDesktopProfile}"
+                                                      Checked="DesktopProfile_Changed" Unchecked="DesktopProfile_Changed"
+                                                      ToolTip="{DynamicResource UiDesktopPick}" ToolTipService.ShowOnDisabled="True"
+                                                      FocusVisualStyle="{StaticResource KeyboardFocus}" Cursor="Hand">
+                                                <CheckBox.Template>
+                                                    <ControlTemplate TargetType="CheckBox">
+                                                        <StackPanel x:Name="Option" Orientation="Horizontal" Background="Transparent">
+                                                            <Border x:Name="Box" Width="15" Height="15" CornerRadius="4"
+                                                                    Background="#122033" BorderThickness="1" BorderBrush="#8DAAC2">
+                                                                <Path x:Name="Tick" Data="M 2,6 L 5,9 11,3" Stroke="#052D33"
+                                                                      StrokeThickness="2" Visibility="Hidden" />
+                                                            </Border>
+                                                            <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                        </StackPanel>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Box" Property="BorderBrush" Value="#7EFFE1" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsChecked" Value="True">
+                                                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}" />
+                                                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsEnabled" Value="False">
+                                                                <Setter TargetName="Option" Property="Opacity" Value=".72" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </CheckBox.Template>
+                                            </CheckBox>
+                                            <TextBlock Text="{DynamicResource UiPerformance}" FontWeight="SemiBold" FontSize="13"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="PerformanceInfo" Text="{DynamicResource UiPerfHint}" Foreground="#C3D7E8"
                                                    FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" />
                                     </StackPanel>

@@ -27,7 +27,7 @@ internal static class PerformanceProcesses
 
     // Ein kompakter Windows-Schnappschuss statt eines .NET-Objekts mit
     // Threadinformationen für jeden Prozess auf dem PC.
-    internal static List<int> Candidates(int front, List<int> ids)
+    internal static List<int> Candidates(int front, List<int> ids, bool desktop = false)
     {
         // Nur den Speicher erneut nutzen. Die Prozessliste jedes Mal neu lesen.
         ids.Clear();
@@ -41,8 +41,8 @@ internal static class PerformanceProcesses
             ReadOnlySpan<ushort> buffer = row.FileName;
             var file = MemoryMarshal.Cast<ushort, char>(buffer);
             var end = file.IndexOf('\0');
-            if (row.Id > 0 && (front == row.Id ||
-                (end > 0 && Tuning.IsListed(Path.GetFileNameWithoutExtension(file[..end])))))
+            if (row.Id > 0 && ((!desktop && front == row.Id) ||
+                (end > 0 && Tuning.IsListed(Path.GetFileNameWithoutExtension(file[..end]), desktop))))
                 ids.Add(row.Id);
             hasRow = Process32NextW(snapshot, ref row);
         }
@@ -51,11 +51,11 @@ internal static class PerformanceProcesses
         return ids;
     }
 
-    internal static Tuning.Candidate? Read(int pid, bool forRestore)
+    internal static Tuning.Candidate? Read(int pid, bool forRestore, bool desktop = false)
     {
         if (pid <= 0) return null;
         using var process = OpenProcess(Query, false, pid);
-        if (!process.IsInvalid) return Inspect(process, pid, forRestore);
+        if (!process.IsInvalid) return Inspect(process, pid, forRestore, desktop);
         // Nur eine nicht mehr gültige PID gilt als beendet. Bei unklaren
         // Lesefehlern behält der Wächter den Eintrag für die Rücknahme.
         var error = Marshal.GetLastWin32Error();
@@ -63,12 +63,12 @@ internal static class PerformanceProcesses
         throw new Win32Exception(error);
     }
 
-    private static Tuning.Candidate? Inspect(SafeProcessHandle process, int pid, bool forRestore)
+    private static Tuning.Candidate? Inspect(SafeProcessHandle process, int pid, bool forRestore, bool desktop)
     {
         // Fremde Handles können die PID nach dem Ende am Leben halten.
         // Der Prozess kann auch während der Pfad- oder Prioritätsabfrage enden.
         if (HasExited(process)) return null;
-        try { return InspectRunning(process, pid, forRestore); }
+        try { return InspectRunning(process, pid, forRestore, desktop); }
         catch (Win32Exception) when (HasExited(process)) { return null; }
     }
 
@@ -81,17 +81,13 @@ internal static class PerformanceProcesses
         return readable && code != stillActive;
     }
 
-    private static Tuning.Candidate? InspectRunning(SafeProcessHandle process, int pid, bool forRestore)
+    private static Tuning.Candidate? InspectRunning(SafeProcessHandle process, int pid, bool forRestore, bool desktop)
     {
         if (Session == 0 || SessionOf(pid) != Session) return null;
         var path = ImagePath(process);
-        var name = Path.GetFileNameWithoutExtension(path);
-        var front = Foreground();
-        var target = Tuning.Classify(name, front == pid, path, restore: true);
+        var front = desktop ? 0 : Foreground();
+        var target = Tuning.SelectPriority(path, pid, front, forRestore, desktop, out bool eligible);
         if (target is null) return null;
-        bool eligible = Tuning.Classify(name, front == pid, path, restore: false) == target &&
-            (front > 0 || target != ProcessPriorityClass.BelowNormal);
-        if (!forRestore && !eligible) return null;
         if (!GetProcessTimes(process, out var born, out _, out _, out _))
             throw new Win32Exception(Marshal.GetLastWin32Error());
         var priority = GetPriorityClass(process);
@@ -117,7 +113,7 @@ internal static class PerformanceProcesses
         throw new Win32Exception(InsufficientBuffer);
     }
 
-    internal static bool SetPriority(Tuning.Change change, bool restore)
+    internal static bool SetPriority(Tuning.Change change, bool restore, bool desktop = false)
     {
         using var process = OpenProcess(Query | SetInfo, false, change.Pid);
         if (process.IsInvalid)
@@ -128,7 +124,7 @@ internal static class PerformanceProcesses
         }
         try
         {
-            var current = Inspect(process, change.Pid, restore);
+            var current = Inspect(process, change.Pid, restore, desktop);
             var expected = restore ? change.After : change.Before;
             if (current?.Born != change.Born || current.Target != change.After ||
                 current.Priority != expected || GetPriorityClass(process) != expected) return false;
