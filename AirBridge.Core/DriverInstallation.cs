@@ -13,6 +13,8 @@ public enum DriverResult
     Failed = 10, Changed, NoBackup, InUse, Canceled, CheckDevice, Reboot, Completed, InvalidHelper, StillRunning
 }
 
+public readonly record struct DriverCheck(DriverInfo Current, DriverPlan? Plan, bool RecoveryUnavailable = false);
+
 public sealed record DriverPlan(DriverInfo Current, bool Rollback, Version? Previous)
 {
     internal string Fingerprint { get; init; } = "";
@@ -59,11 +61,30 @@ public static class DriverInstallation
     internal static string Id(string instance) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(instance.ToUpperInvariant())));
 
+    public static DriverCheck Check(bool rollback) =>
+        Check(rollback, PnpNetworkAdapter.PresentUsbTargets(), DriverRecovery.Root);
+
+    internal static DriverCheck Check(bool rollback, IEnumerable<DriverTarget> targets, string root)
+    {
+        // Plan und Hinweis beziehen sich auf dieselbe Geräteaufnahme.
+        var current = DriverDetection.Read(targets, out var target);
+        if (target == null) return new(current, null);
+        DriverRecovery? recovery = null;
+        if (rollback || current.State == DriverState.Missing)
+        {
+            recovery = DriverRecovery.Read(target, root, out var unavailable);
+            if (unavailable) return new(current, null, RecoveryUnavailable: true);
+            // Bei Code 28 hat eine passende Sicherung Vorrang vor der Erstinstallation.
+            if (current.State == DriverState.Missing && recovery?.Previous != null) rollback = true;
+        }
+        return new(current, DriverPlan.Create(target, rollback, recovery));
+    }
+
     public static DriverPlan? Prepare(bool rollback)
     {
-        var target = DriverDetection.ReadTarget();
-        return DriverPlan.Create(target, rollback, target != null
-            ? DriverRecovery.Read(target, DriverRecovery.Root) : null);
+        // Nach der Bestätigung neu einlesen und nur die gewählte Aktion zulassen.
+        var plan = Check(rollback).Plan;
+        return plan?.Rollback == rollback ? plan : null;
     }
 
     internal static async Task<bool> IsTrustedHelperAsync(CancellationToken token)

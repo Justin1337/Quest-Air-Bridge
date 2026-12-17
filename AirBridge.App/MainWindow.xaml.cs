@@ -261,7 +261,8 @@ public partial class MainWindow : Window
     private async void Diagnose_Click(object sender, RoutedEventArgs e)
     {
         if (_closeRequested || _busy) return;
-        await RunAsync(_bridge.DiagnoseAsync, T("Geräte werden geprüft …", "Checking devices …"));
+        await RunAsync(() => ActiveSession ? CheckSessionAsync(monitor: false) : _bridge.DiagnoseAsync(),
+            T("Geräte werden geprüft …", "Checking devices …"));
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -495,10 +496,10 @@ public partial class MainWindow : Window
                     UpdateTrafficDisplay(readLatest: true);
                     return;
                 }
-                await RunAsync(() => ConfirmSenderAsync(null), string.Empty, announceProgress: false);
+                await RunAsync(() => ConfirmSenderAsync(null, monitor: true), string.Empty, announceProgress: false);
                 return;
             }
-            await RunAsync(ScheduledCheckAsync, string.Empty, announceProgress: false);
+            await RunAsync(() => CheckSessionAsync(monitor: true), string.Empty, announceProgress: false);
             return;
         }
         await RunAsync(_bridge.DiagnoseAsync, string.Empty, announceProgress: false);
@@ -508,19 +509,19 @@ public partial class MainWindow : Window
             await RunAsync(_bridge.StopAsync, T("Vorgemerkter Stopp wird ausgeführt …", "Stopping Air Bridge as requested …"));
     }
 
-    private async Task<BridgeStatus> ScheduledCheckAsync()
+    private async Task<BridgeStatus> CheckSessionAsync(bool monitor)
     {
         int cycle = _wakeCycle;
-        var result = await _bridge.CheckActiveSessionAsync();
+        var result = monitor ? await _bridge.CheckActiveSessionAsync() : await _bridge.DiagnoseAsync();
         // Nur beim ersten Aussetzer einer zuvor bestätigten Sitzung. Der
         // Schnelltest hat seine Gegenprüfung bereits in ConfirmSenderAsync.
         if (cycle != _wakeCycle || !ActiveSession ||
             result is not { State: "Sender geändert", CanStop: true, MonitorActive: true, WifiActive: false })
             return result;
-        return await ConfirmSenderAsync(result);
+        return await ConfirmSenderAsync(result, monitor);
     }
 
-    private async Task<BridgeStatus> ConfirmSenderAsync(BridgeStatus? failedCheck)
+    private async Task<BridgeStatus> ConfirmSenderAsync(BridgeStatus? failedCheck, bool monitor)
     {
         _confirmingSender = true;
         try
@@ -528,7 +529,7 @@ public partial class MainWindow : Window
             InvalidateRadio(afterSleep: false);
             return failedCheck == null
                 ? await _bridge.CheckActiveSessionAsync()
-                : await _bridge.RecheckSenderAsync() ?? failedCheck;
+                : await _bridge.RecheckSenderAsync(monitor) ?? failedCheck;
         }
         finally { _confirmingSender = false; }
     }

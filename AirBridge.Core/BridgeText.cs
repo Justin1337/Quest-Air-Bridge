@@ -54,8 +54,8 @@ public static class BridgeText
         ["Adminprüfung fehlgeschlagen"] = "Administrator check failed",
         ["Dongle fehlt"] = "Adapter missing",
         ["Treiber fehlt"] = "Driver missing",
-        ["Windows erkennt die DWA-F18 am USB-Anschluss. Installiere den passenden Treiber und prüfe das Gerät erneut."] =
-            "Windows detected the DWA-F18 on USB. Install the matching driver and check the device again.",
+        [BridgeController.MissingDriverMessage] =
+            "Windows detected the DWA-F18 on USB. Check the driver. If an update was interrupted, the app offers to restore a matching backup first, if available.",
         ["Prüfe die DWA-F18 im Geräte-Manager und schließe nur ein Gerät an."] =
             "Check the DWA-F18 in Device Manager and connect only one adapter.",
         ["Treiberproblem"] = "Driver issue",

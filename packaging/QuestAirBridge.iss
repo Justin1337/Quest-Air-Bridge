@@ -74,6 +74,8 @@ de.SelectDirBrowseLabel=Wähle mit „Durchsuchen …“ den Ordner für die App
 en.SelectDirBrowseLabel=Choose the app folder with Browse. The sharing helper and uninstaller stay in Program Files.
 
 [CustomMessages]
+de.DesktopOption=Desktop-Symbol erstellen oder aktualisieren
+en.DesktopOption=Create or update the desktop shortcut
 de.StartNow=Quest Air Bridge jetzt starten
 en.StartNow=Launch Quest Air Bridge now
 de.DriverFolderBlocked=Der Treiberordner enthält fremde oder geänderte Dateien oder ist umgeleitet. Bitte prüfe den Ordner %1.
@@ -104,7 +106,7 @@ de.ConfirmMove=Die bisherige Version wird zuerst deinstalliert. Falls die anschl
 en.ConfirmMove=Setup will uninstall the current version first. If installation fails, run Setup again. Move to %1?
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:DesktopOption}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{#ServiceDir}"; Flags: ignoreversion
@@ -361,6 +363,21 @@ begin
     RegDeleteValue(HKCU64, StartupKey, StartupName);
 end;
 
+// Nur exakte Versionsnamen zulassen. Ältere Reihen enden am letzten
+// bekannten Patch. Die aktuelle Version lässt sich immer reparieren.
+function KnownDesktopVersion(const Version: String): Boolean;
+var
+  Patch: Integer;
+begin
+  Result := True;
+  if Version = '{#ProductVersion}' then Exit;
+  for Patch := 0 to 3 do
+    if Version = '0.4.' + IntToStr(Patch) then Exit;
+  for Patch := 0 to 25 do
+    if Version = '0.5.' + IntToStr(Patch) then Exit;
+  Result := False;
+end;
+
 // Nur die klassische, maschinenweit registrierte Ausgabe erkennen. Die MSIX-
 // Testinstallation hat einen eigenen Lebenszyklus und wird hier nie angefasst.
 function ReadInstallation(var Path, Version: String): Boolean;
@@ -370,16 +387,7 @@ begin
   Result := False;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', Path) then Exit;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Version) then Exit;
-  if (Version <> '0.4.0') and (Version <> '0.4.1') and (Version <> '0.4.2') and
-     (Version <> '0.4.3') and (Version <> '0.5.0') and (Version <> '0.5.1') and
-     (Version <> '0.5.2') and (Version <> '0.5.3') and (Version <> '0.5.4') and
-     (Version <> '0.5.5') and (Version <> '0.5.6') and (Version <> '0.5.7') and
-     (Version <> '0.5.8') and (Version <> '0.5.9') and (Version <> '0.5.10') and
-     (Version <> '0.5.11') and (Version <> '0.5.12') and (Version <> '0.5.13') and
-     (Version <> '0.5.14') and (Version <> '0.5.15') and (Version <> '0.5.16') and
-     (Version <> '0.5.17') and (Version <> '0.5.18') and (Version <> '0.5.19') and
-     (Version <> '0.5.20') and (Version <> '0.5.21') and (Version <> '0.5.22') and (Version <> '0.5.23') and
-     (Version <> '{#ProductVersion}') then Exit;
+  if not KnownDesktopVersion(Version) then Exit;
   if not RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', Command) then Exit;
   Path := RemoveBackslashUnlessRoot(Path);
   Data := ChangeFileExt(Uninstaller, '.dat');

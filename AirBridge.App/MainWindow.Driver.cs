@@ -37,27 +37,19 @@ public partial class MainWindow
         string? download = null;
         try
         {
-            var plan = await Task.Run(() => DriverInstallation.Prepare(rollback));
-            if (plan == null && !rollback)
-            {
-                // Eine Erstinstallation darf den Rücksetzpunkt eines unterbrochenen Updates nicht ersetzen.
-                var previous = await Task.Run(() => DriverInstallation.Prepare(true));
-                if (previous is { Current.State: DriverState.Missing, Previous: not null })
-                {
-                    plan = previous;
-                    rollback = true;
-                }
-            }
+            var check = await Task.Run(() => DriverInstallation.Check(rollback));
             if (!CanShowDriverUi || cycle != _wakeCycle) return;
-            if (plan == null)
+            if (check.Plan is not { } plan)
             {
-                var current = await Task.Run(DriverDetection.Read);
-                if (CanShowDriverUi && cycle == _wakeCycle) DriverMessage(DriverReason(current, rollback));
+                DriverMessage(check.RecoveryUnavailable
+                    ? T("Die Rücksetzdaten dieser DWA-F18 lassen sich nicht prüfen. Es wurde nichts geändert. Prüfe die Sicherung unter %ProgramFiles%\\Quest Air Bridge Driver Recovery.",
+                        "The restore point for this DWA-F18 could not be verified. No changes were made. Check the backup in %ProgramFiles%\\Quest Air Bridge Driver Recovery.")
+                    : DriverReason(check.Current, rollback));
                 return;
             }
 
             string? source = null;
-            if (!rollback)
+            if (!plan.Rollback)
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
                 var store = Path.Combine(Environment.SystemDirectory, "DriverStore", "FileRepository");
@@ -89,7 +81,7 @@ public partial class MainWindow
             var result = await Task.Run(() => DriverInstallation.ApplyAsync(plan, source, CancellationToken.None));
             refresh = result is not (DriverResult.Canceled or DriverResult.InvalidHelper or DriverResult.StillRunning);
             if (CanShowDriverUi && cycle == _wakeCycle)
-                DriverMessage(DriverOutcome(result, rollback), result is not (DriverResult.Completed or DriverResult.Canceled));
+                DriverMessage(DriverOutcome(result, plan.Rollback), result is not (DriverResult.Completed or DriverResult.Canceled));
         }
         catch (Exception ex)
         {
@@ -107,7 +99,8 @@ public partial class MainWindow
         finally
         {
             if (download != null) DriverSource.RemoveDownload(download);
-            button.SetResourceReference(ContentControl.ContentProperty, button == DriverRollbackButton ? "UiRollbackDriver" : "UiInstallDriver");
+            button.SetResourceReference(ContentControl.ContentProperty,
+                button == MissingDriverButton ? "UiCheckDriver" : button == DriverRollbackButton ? "UiRollbackDriver" : "UiInstallDriver");
             _busy = _driverBusy = false;
             UpdateControls();
             if (_checkAfterResume) await CheckAfterResumeAsync();

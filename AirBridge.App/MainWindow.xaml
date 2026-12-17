@@ -287,7 +287,7 @@
                                         Visibility="{Binding ElementName=LocationHelpText, Path=Visibility}"
                                         FontSize="11" MinHeight="28" Padding="9,3" Margin="0,7,0,0"
                                         HorizontalAlignment="Left" Click="LocationSettings_Click" />
-                                <Button x:Name="MissingDriverButton" Content="{DynamicResource UiInstallDriver}"
+                                <Button x:Name="MissingDriverButton" Content="{DynamicResource UiCheckDriver}"
                                         Style="{StaticResource SubtleButton}" Visibility="Collapsed"
                                         IsEnabled="{Binding ElementName=DriverInstallButton, Path=IsEnabled}"
                                         FontSize="12" MinHeight="30" Padding="10,4" Margin="0,8,0,0"

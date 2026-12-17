@@ -1,4 +1,5 @@
 using AirBridge.App;
+using Launch = AirBridge.App.StartupSettings.Launch;
 
 internal static class StartupCases
 {
@@ -8,11 +9,19 @@ internal static class StartupCases
 
     internal static void Run()
     {
-        Check(StartupSettings.StartHidden(["--autostart-minimized"]), "Minimierter Start");
-        foreach (var args in new string[][] { [], ["--autostart"], ["--AUTOSTART-MINIMIZED"],
+        static bool UnexpectedCheck() => throw new InvalidOperationException("Unerwartete Rechteprüfung");
+        Check(StartupSettings.LaunchMode(["--after-setup"], () => false) == Launch.Interactive,
+            "Direktstart öffnet das Fenster auch bei minimiertem Autostart");
+        Check(StartupSettings.LaunchMode(["--after-setup"], () => true) == Launch.ManualStartRequired,
+            "Kein automatischer Start mit erhöhten Rechten");
+        Check(StartupSettings.LaunchMode(["--autostart"], UnexpectedCheck) == Launch.Auto, "Normaler Autostart");
+        Check(StartupSettings.LaunchMode(["--autostart-minimized"], UnexpectedCheck) == Launch.AutoMinimized,
+            "Minimierter Start");
+        foreach (var args in new string[][] { [], ["--AUTOSTART-MINIMIZED"],
                      ["--autostart-minimized "], ["--autostart-minimized", "extra"],
                      ["--session-guard", "--autostart-minimized"] })
-            Check(!StartupSettings.StartHidden(args), "Nur die genaue Startoption akzeptieren");
+            Check(StartupSettings.LaunchMode(args, UnexpectedCheck) == Launch.Interactive,
+                "Nur die genaue Startoption akzeptieren");
 
         var store = new MemoryStore();
         StartupSettings Open() => new(store, () => Exe);

@@ -32,7 +32,7 @@ public sealed partial class BridgeController
 
     // Nach erfolgreicher Internetprüfung genügen lokale Messwerte. Nur ein
     // notwendiger Stopp führt wie üblich zur Internetprüfung nach dem Abschalten.
-    public async Task<BridgeStatus?> RecheckSenderAsync()
+    public async Task<BridgeStatus?> RecheckSenderAsync(bool monitor = true)
     {
         using var check = new CancellationTokenSource();
         if (Interlocked.CompareExchange(ref _activeCheck, check, null) != null) return null;
@@ -69,6 +69,10 @@ public sealed partial class BridgeController
                 {
                     var reason = result == SenderCheck.AdapterChanged
                         ? "Die DWA-F18 wurde entfernt oder neu zugeordnet." : _internet;
+                    // „Erneut prüfen“ bleibt wie die erste Diagnose rein lesend.
+                    if (!monitor)
+                        return Status(result == SenderCheck.AdapterChanged ? "Adapter geändert" : "Internet geändert",
+                            reason, false, true, adapter, missing: adapter is null);
                     try { return await RejectOwnedSessionAsync(reason); }
                     catch (Exception ex)
                     {

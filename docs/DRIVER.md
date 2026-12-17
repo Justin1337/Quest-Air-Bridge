@@ -4,7 +4,7 @@
 
 ## Deutsch
 
-Das [Windows-Setup 0.5.24](../README.md#installation) enthält den Installationshelfer. Der Realtek-Treiber wird separat benötigt. Das Setup selbst wechselt keinen Treiber.
+Das [Windows-Setup](../README.md#installation) enthält den Installationshelfer. Der Realtek-Treiber wird separat benötigt. Das Setup selbst wechselt keinen Treiber.
 
 ### Treiber aus der App installieren
 
@@ -23,6 +23,7 @@ Die App legt den Rücksetzpunkt an, bevor sie Windows mit der Installation beauf
 
 - **Nach einem Update** kannst du den gesicherten Treiber wiederherstellen, auch wenn die DWA-F18 mit Version `1.27.831.2023` nicht startet oder Windows diese Version erst später zuweist.
 - **Nach einem abgebrochenen Update** hat die Wiederherstellung Vorrang vor einer Neuinstallation, wenn Windows für dieselbe DWA-F18 Code 28 meldet und ihr eindeutig kein Treiber zugewiesen ist.
+- **Bei beschädigten Rücksetzdaten** lässt du die Sicherung unter `%ProgramFiles%\Quest Air Bridge Driver Recovery` unverändert. Prüfe im Geräte-Manager, ob Windows für die DWA-F18 die Option **Vorheriger Treiber** anbietet.
 - **Nach einer Erstinstallation ohne vorherigen Treiber** löst der Helfer nur die Zuordnung zum Gerät. Windows setzt dabei die Geräteeinstellungen zurück. Das Paket bleibt im Windows-Treiberspeicher und Windows kann es erneut zuweisen.
 
 Bestätigt Windows die Rücknahme und fordert einen Neustart an, ist der Rücksetzpunkt bereits verbraucht. Die Sicherung bleibt erhalten. Starte den PC selbst neu. Bei unklarem Gerätestatus bricht die App ab. Wähle bei Bedarf im Geräte-Manager über **Treiber aktualisieren → Auf meinem Computer nach Treibern suchen** den gesicherten Treiberordner aus.
@@ -41,7 +42,7 @@ Für eine vorhandene lokale Kopie kannst du auch den Geräte-Manager verwenden.
 
 ## English
 
-The [Windows installer 0.5.24](../README.en.md#installation) includes the driver installation helper. The Realtek driver is supplied separately. Setup itself leaves the Windows driver unchanged.
+The [Windows installer](../README.en.md#installation) includes the driver installation helper. The Realtek driver is supplied separately. Setup itself leaves the Windows driver unchanged.
 
 ### Install the driver from the app
 
@@ -60,6 +61,7 @@ The app creates a rollback point before asking Windows to install the driver. Ro
 
 - **After an update**, you can restore the previous driver even if the DWA-F18 fails to start with version `1.27.831.2023` or Windows assigns that version later.
 - **After an interrupted update**, restoring the previous driver takes priority over reinstalling if Windows reports Code 28 for the same DWA-F18 and the app can confirm that no driver is assigned.
+- **If the restore data is damaged**, keep the backup in `%ProgramFiles%\Quest Air Bridge Driver Recovery` intact. Check whether **Roll Back Driver** is available for the DWA-F18 in Device Manager.
 - **If the device originally had no driver**, the helper only removes the driver association. Windows resets the device settings. The package stays in the Windows Driver Store and Windows may assign it again.
 
 If Windows accepts the rollback and requests a restart, the rollback point has already been used. The backup remains available. Restart the PC yourself. If the app cannot verify the device status, it stops. To restore the backup manually, open Device Manager, select **Update driver → Browse my computer for drivers** and choose the backup folder.

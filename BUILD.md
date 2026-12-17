@@ -1,8 +1,20 @@
-# Quest Air Bridge 0.5.24 bauen
+# Quest Air Bridge 0.6.0 bauen
 
-Wer die App verwenden möchte, braucht nur das [klassische Windows-Setup](README.md#installation) und einen passenden DWA-F18-Treiber. Diese Anleitung richtet sich an Entwickler.
+Diese Anleitung richtet sich an Entwickler. Für die normale Installation nutze das [klassische Windows-Setup](README.md#installation) oder die [Linux-Pakete](linux/README.md#installation-unter-ubuntu-und-debian).
 
-## Werkzeuge für den Build
+## Linux
+
+Für das Debian-Paket genügt Python ab 3.10 auf einem Windows- oder Linux-Rechner. Für die grafischen Tests unter Ubuntu zusätzlich die [Linux-Abhängigkeiten](linux/README.md), `xvfb` und `xauth` installieren. Alle Befehle beginnen im Projektstamm.
+
+```sh
+python3 -B -m unittest discover -s linux -q
+python3 -B linux/build_deb.py --output publish
+xvfb-run -a /usr/bin/python3 -B linux/check_gui.py
+```
+
+Der Paketbau liest die Version aus `linux/start.sh` und verwendet nur eine feste Dateiliste. Der [Workflow](.github/workflows/check.yml) vergleicht die Versionen beider Plattformen. Der Installer installiert keine Treiber. Für die portable Ausgabe den Ordner `linux/` einschließlich `images/` gemeinsam weitergeben.
+
+## Windows
 
 - Windows x64, PowerShell 7 und [.NET SDK 10.0.405](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) gemäß [global.json](global.json)
 - [Inno Setup 6](https://jrsoftware.org/isinfo.php), lokal mit 6.5.4 und den Sprachdateien für Deutsch und Englisch geprüft
@@ -18,6 +30,7 @@ Im Projektstamm in einer normalen PowerShell ausführen.
 
 ```powershell
 dotnet --version
+pwsh -NoProfile -File .\packaging\Test-Setup.ps1
 dotnet run --project .\AirBridge.Tests -c Release
 dotnet run --project .\AirBridge.UiTests -c Release
 .\packaging\Build-Setup.ps1 -PassThru
@@ -27,9 +40,11 @@ Der [optionale Gerätetest](AirBridge.Tests/README.md) mit `--hardware` prüft d
 
 Der [Build](packaging/Build-Setup.ps1) veröffentlicht zuerst den ICS-Lesehelfer und den Treiberhelfer. Deren SHA-256-Prüfsummen fließen als `IcsHelperHash` und `DriverHelperHash` in den Build der Oberfläche ein. Das [Inno-Skript](packaging/QuestAirBridge.iss) verpackt die drei Programme samt .NET-Laufzeit, die WPF-Bibliotheken, die Drittanbieterhinweise und das [VR-Symbol](packaging/Assets/QuestAirBridge.ico). Die Verknüpfungen nutzen die installierte Datei `QuestAirBridge-Headset.ico`. Die Ausgabe landet unter `packaging/out/Setup-…`. Ein anderer Compilerpfad lässt sich mit `-IsccPath` angeben. `-NoRestore` nur nach erfolgreicher Wiederherstellung für denselben Zieltyp verwenden. Nach jedem Update der eingebetteten Laufzeit neu bauen und testen.
 
-Die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.5.24-x64-Setup.exe` steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
+Die SHA-256-Prüfsumme von `Quest-Air-Bridge-0.6.0-x64-Setup.exe` steht im Buildprotokoll. Ein erneuter Build kann eine abweichende Prüfsumme erzeugen.
 
-Die Sprachauswahl erfolgt im normalen Inno-Setup-Dialog. Für Skripte lässt sich die Sprache mit /LANG=de oder /LANG=en festlegen. Bei stiller Installation bleibt die App geschlossen.
+Die einzelne Setup-Datei nutzt den Sprachdialog von Inno Setup. Skripte können die Sprache mit `/LANG=de` oder `/LANG=en` vorgeben. Bei stiller Installation bleibt die App geschlossen.
+
+Optional prüft `dotnet run --project AirBridge.UiTests -c Release -- --soak 600` die WPF-Zeitgeber und das wiederholte Starten und Stoppen für zehn Minuten. Die simulierte Sitzung verwendet keine Funkhardware. Der Lauf protokolliert nur Zähler und den Ressourcenverbrauch des Testprozesses.
 
 Für einen [privaten Offline-Build](packaging/README.md#optionales-offline-setup-mit-lokaler-treiberkopie) verwende `-IncludeLocalDriver`. Nur diese Variante enthält die zehn geprüften Treiberdateien. Der reguläre Build übernimmt auch dann keine Treiberdateien, wenn der Projektordner eine lokale Kopie enthält.
 
@@ -53,4 +68,4 @@ Die [Sitzungsüberwachung](AirBridge.Core/BridgeController.Monitor.cs) erlaubt b
 
 Der [Datenverlauf](AirBridge.Core/BridgeController.Traffic.cs) nutzt die Bytezähler der bestätigten Hotspot-Schnittstelle. Für jede Richtung teilt die App die insgesamt übertragenen Bits durch die Gesamtdauer der letzten bis zu 15 Messintervalle. Ein Senderwechsel, ein Zählerrücklauf oder eine Messlücke von mehr als zehn Sekunden setzt den Verlauf zurück.
 
-Für Änderungen die Sitzung stoppen, die App schließen und das [Setup erneut öffnen](README.md#bestehende-installation-ändern). Auch beim Update von 0.5.22 auf 0.5.24 bleibt der bisherige Ordner erhalten. Ein Ordnerwechsel erfordert vor der Neuinstallation die separat bestätigte Deinstallation. Zum Entfernen genügt die Option **Deinstallieren** oder **Einstellungen → Apps → Installierte Apps**. Ein bereits in Windows installierter Treiber bleibt erhalten.
+Für Änderungen die Sitzung stoppen, die App schließen und das [Setup erneut öffnen](README.md#bestehende-installation-ändern). Auch beim Update von 0.5.22 auf 0.6.0 bleibt der bisherige Ordner erhalten. Ein Ordnerwechsel erfordert vor der Neuinstallation die separat bestätigte Deinstallation. Zum Entfernen genügt die Option **Deinstallieren** oder **Einstellungen → Apps → Installierte Apps**. Ein bereits in Windows installierter Treiber bleibt erhalten.

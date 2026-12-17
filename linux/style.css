@@ -1,0 +1,106 @@
+/* Keep theme defaults such as shadows and padding out of the window chrome. */
+#bridge, #bridge * {
+    font-family: "Ubuntu Sans", "Segoe UI", "Noto Sans", sans-serif;
+    font-size: 13px;
+    color: #f3f7fc;
+    text-shadow: none;
+    box-shadow: none;
+}
+#bridge { background: #0b1220; }
+#bridge .titlebar-area, #bridge .footer { background: #101c2c; }
+#bridge .titlebar-area { border-bottom: 1px solid #30445e; padding: 0 4px 0 12px; }
+#bridge .footer { border-top: 1px solid #30445e; padding: 7px 19px 9px; }
+#bridge .footer button.refresh { min-height: 25px; padding: 0 9px; }
+#bridge .hero {
+    background: linear-gradient(104deg, #15505b, #182a46);
+    border-radius: 18px;
+    padding: 13px 20px 13px 18px;
+}
+#bridge .card {
+    border: 1px solid #30445e;
+    border-radius: 16px;
+    background: #162337;
+    padding: 17px 16px 15px;
+}
+#bridge .tint { background: #1b3141; padding: 10px 12px; border-radius: 11px; }
+#bridge .section { color: #28e6cc; font-size: 11px; font-weight: bold; }
+#bridge .kicker { color: #87f7e0; font-size: 11px; font-weight: bold; }
+#bridge .title { font-size: 24px; font-weight: bold; }
+#bridge .headline { font-size: 20px; font-weight: bold; }
+#bridge .strong { font-weight: bold; }
+#bridge .body { color: #bfd1e3; }
+#bridge .caption { color: #afc5d8; font-size: 11px; }
+#bridge .small { font-size: 12px; }
+#bridge .muted { color: #93a6bc; font-size: 12px; }
+#bridge .accent { color: #84ecd1; font-weight: bold; }
+#bridge .warning { color: #ffd285; }
+#bridge .danger { color: #ff818c; }
+#bridge .led { font-size: 18px; }
+#bridge .led-small { font-size: 12px; }
+#bridge button {
+    background: #1c2d44; color: #eef4fa; font-weight: 600;
+    min-height: 27px; min-width: 20px; padding: 0 10px;
+    border: 0; border-radius: 10px;
+    -gtk-icon-shadow: none;
+}
+#bridge button > label { font-size: 12px; font-weight: 600; }
+#bridge button:hover { background: #2b425f; }
+#bridge button:active { background: #354e6e; }
+#bridge button:disabled, #bridge button:disabled * { color: #798ca2; background: #172436; }
+#bridge button.chrome { min-height: 32px; min-width: 38px; padding: 0; background: transparent; border-radius: 6px; }
+#bridge button.chrome:hover { background: #24374f; }
+#bridge button.chrome label { font-size: 17px; font-weight: normal; }
+#bridge button.window-control label { font-size: 13px; }
+#bridge button.menu-action {min-height: 34px;}
+#bridge button.menu-action label {font-size: 13px;}
+#bridge button.close:hover { background: #b53242; }
+#bridge .languages { background: #0b1220; border-radius: 8px; padding: 2px; }
+#bridge button.pill { background: transparent; min-height: 24px; border-radius: 6px; padding: 0 8px; }
+#bridge button.pill label { color: #afc5d8; font-size: 11px; }
+#bridge button.selected { background: #195450; }
+#bridge button.selected label { color: #8af8df; }
+#bridge button.primary { background: #23d0b4; }
+#bridge button.primary:hover { background: #4be6c7; }
+#bridge button.primary label { color: #051d25; }
+#bridge button.primary:disabled { background: #195055; }
+#bridge button.primary:disabled label { background: transparent; color: #93b9bd; }
+#bridge button.action { min-height: 44px; border-radius: 11px; }
+#bridge button.action label { font-weight: bold; font-size: 15px; }
+#bridge button.stop:not(:disabled) { background: #763442; }
+#bridge button.stop:hover:not(:disabled) { background: #9e404e; }
+#bridge button:focus, #bridge checkbutton:focus { outline: 1px dashed #95e9de; outline-offset: -3px; }
+#bridge entry {
+    min-height: 32px; padding: 0 11px; border-radius: 2px; background: #1c2d43;
+    border: 1px solid #334964; caret-color: #edf5fd; font-size: 13px;
+}
+#bridge entry:focus { border-color: #33d8bb; }
+#bridge entry:disabled { color: #b3c2d3; }
+#bridge entry selection { background: #166e71; color: white; }
+#bridge checkbutton label { font-size: 12px; color: #c4d6e5; }
+#bridge check { color: #0b1220; min-height: 14px; min-width: 14px; }
+#bridge check:checked, #bridge switch:checked { background: #23d0b4; border-color: #23d0b4; }
+#bridge switch { background: #526a81; border: 0; min-width: 42px; min-height: 24px; }
+#bridge switch slider { background: #f3f7fc; min-width: 18px; min-height: 18px; border: 0; }
+#bridge .dim { background: rgba(8,20,33,.88); }
+#bridge .drawer { background: #152438; border: 1px solid #4d718a; border-radius: 16px; padding: 16px 18px; }
+#bridge .line { background: #334860; min-height: 1px; }
+#bridge .qr { background: white; padding: 4px; border-radius: 6px; }
+#bridge .value { font-size: 17px; font-weight: bold; }
+#bridge .heading { font-size: 16px; font-weight: bold; }
+#bridge .traffic-out, #bridge .traffic-in { padding: 11px 14px; border-radius: 10px; }
+#bridge .traffic-out { background: #143a3d; }
+#bridge .traffic-in { background: #1d3350; }
+#bridge .traffic-out .traffic-key { color: #49e8c8; }
+#bridge .traffic-in .traffic-key { color: #8bbbff; }
+#bridge .traffic-plot { background: #0e1a2a; padding: 10px 16px; border-radius: 10px; }
+#bridge.quick-window { background: transparent; }
+#bridge .quick { background: #131f31; border-radius: 16px; border: 1px solid #37536f; padding: 10px; }
+#bridge .quick-head { background: linear-gradient(104deg,#154852,#192c46); padding: 10px 12px; border-radius: 10px; }
+#bridge .quick-title { font-size: 15px; font-weight: bold; }
+#bridge button.quick-action { padding: 0 11px; min-height: 36px; background: transparent; border-radius: 8px; }
+#bridge button.quick-action:hover { background: #233750; }
+#bridge button.quick-action:disabled, #bridge button.quick-action:disabled * { background: transparent; color: #78889a; }
+#bridge button.quick-exit label { color:#ff858a; }
+#bridge .quick button.pill { min-height:30px; }
+#bridge .quick switch { min-height: 21px; min-width: 38px; }
+#bridge switch image {color: transparent; -gtk-icon-transform:scale(0);}

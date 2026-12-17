@@ -5,6 +5,12 @@
 *.user
 *.suo
 publish/
+__pycache__/
+*.py[cod]
+*.deb
+*.zip
+*.sha256
+SHA256SUMS.txt
 
 # Diagnose und Konfiguration bleiben lokal und gehören nie ins Repository.
 diagnostics/

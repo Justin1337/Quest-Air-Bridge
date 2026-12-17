@@ -15,6 +15,17 @@ public static class LifecycleCases
         var noIpv4 = new TestAdapter(sender, OperationalStatus.Up, false);
         var other = new TestAdapter(filter, OperationalStatus.Up, true);
 
+        var dongle = new PnpNetworkAdapter("test", "usb", "DWA-F18", sender, "driver", true, null);
+        if (BridgeController.CanStartWithAdapter(true, null) ||
+            BridgeController.CanStartWithAdapter(true, dongle with { IsStarted = false }) ||
+            BridgeController.CanStartWithAdapter(true, dongle with { IsStarted = false, ProblemCode = 22 }) ||
+            BridgeController.CanStartWithAdapter(true, dongle with { ProblemCode = 10 }) ||
+            BridgeController.CanStartWithAdapter(false, dongle) ||
+            !BridgeController.CanStartWithAdapter(true, dongle))
+            throw new InvalidOperationException("Neustart erst bei freier und betriebsbereiter DWA-F18.");
+        if (!BridgeText.English(BridgeController.MissingDriverMessage).Contains("backup"))
+            throw new InvalidOperationException("Hinweis zur Treibersicherung fehlt.");
+
         if (BridgeController.CurrentSender(sender, [other, active]) != active ||
             BridgeController.CurrentSender(sender, [other, noIpv4]) is not null ||
             BridgeController.CurrentSender(sender, [other, inactive]) is not null)

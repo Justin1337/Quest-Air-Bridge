@@ -25,6 +25,7 @@
     <sys:String x:Key="UiDriverHelp">DRIVER HELP</sys:String>
     <sys:String x:Key="UiDriverHelpNote">Installation and rollback require your confirmation. Stop Air Bridge first.</sys:String>
     <sys:String x:Key="UiInstallDriver">Install driver …</sys:String>
+    <sys:String x:Key="UiCheckDriver">Check driver …</sys:String>
     <sys:String x:Key="UiRollbackDriver">Roll back …</sys:String>
     <sys:String x:Key="UiDriverSource">Check folder …</sys:String>
     <sys:String x:Key="UiDriverChecking">Checking files …</sys:String>

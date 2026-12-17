@@ -12,6 +12,10 @@ internal sealed record DriverRecovery(string Id, string Device, Version? Previou
     internal static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
         "Quest Air Bridge Driver Recovery");
 
+    // Bei einer Erstinstallation sind Previous und InfHash ausdrücklich null.
+    // Fehlende Felder deuten auf einen unvollständigen Rücksetzpunkt hin.
+    private static readonly JsonSerializerOptions RecordOptions = new() { RespectRequiredConstructorParameters = true };
+
     internal bool Matches(DriverTarget target)
     {
         if (Device != DriverInstallation.Id(target.InstanceId) || !Guid.TryParseExact(Id, "N", out _) ||
@@ -25,15 +29,32 @@ internal sealed record DriverRecovery(string Id, string Device, Version? Previou
             Files.Count > 0 && InfHash?.Length == 64;
     }
 
-    internal static DriverRecovery? Read(DriverTarget target, string root)
+    internal static DriverRecovery? Read(DriverTarget target, string root) => Read(target, root, out _);
+
+    internal static DriverRecovery? Read(DriverTarget target, string root, out bool unavailable)
     {
+        unavailable = false;
         try
         {
-            if (!ElevatedIcsProbe.IsLocalDirectory(root)) return null;
+            if (!ElevatedIcsProbe.IsLocalDirectory(root))
+            {
+                // Ein fehlender Ordner ist bei der ersten Installation normal.
+                _ = File.GetAttributes(root);
+                unavailable = true;
+                return null;
+            }
             var saved = ReadRecord(target, root);
-            return saved?.Matches(target) == true ? saved : null;
+            if (saved?.Matches(target) == true) return saved;
+            // Bei Code 28 sperrt ein unbrauchbarer Export auch die Neuinstallation.
+            unavailable = target.Info.State == DriverState.Missing && saved?.Previous != null;
+            return null;
         }
-        catch (Exception) { return null; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        catch (Exception)
+        {
+            unavailable = true;
+            return null;
+        }
     }
 
     private static DriverRecovery? ReadRecord(DriverTarget target, string root)
@@ -44,8 +65,13 @@ internal sealed record DriverRecovery(string Id, string Device, Version? Previou
             var record = new FileInfo(path);
             if (record.Length > 256 * 1024 || (record.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException();
-            var saved = JsonSerializer.Deserialize<DriverRecovery>(File.ReadAllBytes(path));
-            if (saved == null || saved.Device != DriverInstallation.Id(target.InstanceId))
+            var saved = JsonSerializer.Deserialize<DriverRecovery>(File.ReadAllBytes(path), RecordOptions);
+            if (saved == null || saved.Device != DriverInstallation.Id(target.InstanceId) ||
+                !Guid.TryParseExact(saved.Id, "N", out _) || saved.Files == null)
+                throw new InvalidDataException();
+            // Ein vorhandener Export schließt eine Erstinstallation aus.
+            if (saved.Previous == null && (saved.InfHash != null || saved.Files.Count != 0 ||
+                Directory.Exists(Path.Combine(root, saved.Id))))
                 throw new InvalidDataException();
             return saved;
         }

@@ -1,5 +1,6 @@
 using AirBridge.Core;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 // Synthetische Geräte, Exportdateien und Systemzustände. Kein Aufruf des Treiberhelfers.
 internal static class DriverRecoveryCases
@@ -16,9 +17,27 @@ internal static class DriverRecoveryCases
     internal static void Run(string root)
     {
         CheckPlans();
+        CheckSnapshot(Path.Combine(root, "no-recovery-folder"));
         CheckUpgrade(Directory.CreateDirectory(Path.Combine(root, "upgrade")).FullName);
         CheckInterruptedUpgrade(Directory.CreateDirectory(Path.Combine(root, "interrupted")).FullName);
         CheckFirstInstall(Directory.CreateDirectory(Path.Combine(root, "first")).FullName);
+    }
+
+    private static void CheckSnapshot(string root)
+    {
+        int reads = 0;
+        IEnumerable<DriverTarget> Devices()
+        {
+            reads++;
+            yield return Current;
+        }
+        var result = DriverInstallation.Check(false, Devices(), root);
+        Check(reads == 1 && result.Current == Current.Info && result.Plan == null && !result.RecoveryUnavailable,
+            "Aktuelle Version und Grund stammen aus einer Abfrage");
+        Check(DriverInstallation.Check(false, [Current, Other], root) is { Current.State: DriverState.Multiple, Plan: null },
+            "Mehrere Geräte auch ohne zweite Abfrage melden");
+        Check(DriverInstallation.Check(false, [Missing], root).Plan == Plan(Missing) && !Directory.Exists(root),
+            "Erstinstallation ohne vorhandenen Sicherungsordner möglich");
     }
 
     private static void CheckPlans()
@@ -127,6 +146,9 @@ internal static class DriverRecoveryCases
         saved.Activate(root);
         var active = DriverRecovery.Read(Missing, root) ?? throw new InvalidOperationException("Sicherung nach Abbruch fehlt");
         var restore = Plan(Missing, active);
+        Check(DriverInstallation.Check(false, [Missing], root).Plan == restore &&
+              DriverInstallation.Check(true, [Missing], root).Plan == restore,
+            "Beide Schaltflächen bieten nach einem Abbruch die gesicherte Version an");
         Check(active.Id == saved.Id && active.Previous == Older && restore.Previous == Older &&
               restore.Rollback && restore.Confirmed(Original) && !restore.Confirmed(Missing) && !restore.Confirmed(Current),
             "Nach unterbrochenem Update nur zur gesicherten Version zurückkehren");
@@ -137,7 +159,26 @@ internal static class DriverRecoveryCases
         File.WriteAllText(record, "{");
         Reject(() => DriverRecovery.Save(Missing, root, Export, OriginalHash));
         Check(File.ReadAllText(record) == "{", "Auch unlesbare Rücksetzdaten bleiben erhalten");
+        // Gültiges JSON kann trotzdem die Versionsangabe eines echten Exports verloren haben.
+        foreach (var damaged in new[]
+        {
+            JsonSerializer.SerializeToUtf8Bytes(new { saved.Id, saved.Device, saved.InfHash, saved.Files }),
+            JsonSerializer.SerializeToUtf8Bytes(saved with { Previous = null }),
+            JsonSerializer.SerializeToUtf8Bytes(saved with { Previous = null, InfHash = null, Files = [] })
+        })
+        {
+            File.WriteAllBytes(record, damaged);
+            Check(DriverRecovery.Read(Current, root) == null, "Beschädigter Export ist keine Erstinstallation");
+            foreach (bool rollback in new[] { false, true })
+                Check(DriverInstallation.Check(rollback, [Missing], root) is { Plan: null, RecoveryUnavailable: true },
+                    "Unklare Rücksetzdaten vor Ordnerauswahl und Adminabfrage melden");
+            Reject(() => DriverRecovery.Save(Missing, root, Export, OriginalHash));
+            Check(File.ReadAllBytes(record).SequenceEqual(damaged) && !Directory.EnumerateFiles(root, "*.tmp").Any(),
+                "Kein neuer Rücksetzpunkt bei unvollständiger Sicherung");
+        }
         File.WriteAllBytes(record, metadata);
+        Check(DriverRecovery.Read(Missing, root)?.VerifiedInf(root) == Path.Combine(root, saved.Id, "test.inf"),
+            "Der ursprüngliche Export bleibt vollständig erhalten");
         Check(!restore.Confirmation().SequenceEqual(Plan(Current, active).Confirmation()) &&
               !restore.Confirmation().SequenceEqual(Plan(Missing).Confirmation()),
             "Fehlende Bindung, vorhandene Bindung und Erstinstallation getrennt bestätigen");
@@ -184,7 +225,21 @@ internal static class DriverRecoveryCases
               !rollback.Confirmed(Missing with { InfName = "oem2.inf" }) &&
               !rollback.Confirmed(Missing with { Info = new(DriverState.Missing, Older) }),
             "Nur dasselbe Gerät ohne Treiberbindung bestätigt die Rücknahme der Erstinstallation");
-        saved.Deactivate(root);
+        // Eine abgebrochene Erstinstallation ohne alten Treiber lässt sich wiederholen.
+        var record = Path.Combine(root, saved.Device + ".json");
+        var metadata = File.ReadAllBytes(record);
+        File.WriteAllBytes(record, JsonSerializer.SerializeToUtf8Bytes(new { saved.Id, saved.Device, saved.InfHash, saved.Files }));
+        Reject(() => DriverRecovery.Save(Missing, root, Export, OriginalHash));
+        File.WriteAllBytes(record, metadata);
+        Check(DriverInstallation.Check(false, [Missing], root).Plan == Plan(Missing) &&
+              DriverInstallation.Check(true, [Missing], root) is { Plan: null, RecoveryUnavailable: false },
+            "Gültige frühere Erstinstallation erlaubt einen neuen Versuch ohne Rücknahme");
+        var retry = DriverRecovery.Save(Missing, root, Export, OriginalHash);
+        Check(DriverRecovery.Read(Current, root)?.Id == saved.Id, "Erster Rücksetzpunkt bleibt bis zur Aktivierung erhalten");
+        retry.Activate(root);
+        Check(DriverRecovery.Read(Current, root)?.Id == retry.Id && retry.Id != saved.Id &&
+              !Directory.EnumerateDirectories(root).Any(), "Erneute Erstinstallation ohne Export möglich");
+        retry.Deactivate(root);
         Check(DriverRecovery.Read(Current, root) == null, "Kein zweiter Rücknahmeversuch");
     }
 

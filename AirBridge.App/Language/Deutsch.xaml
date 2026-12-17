@@ -25,6 +25,7 @@
     <sys:String x:Key="UiDriverHelp">TREIBERHILFE</sys:String>
     <sys:String x:Key="UiDriverHelpNote">Installation und Rücknahme erfordern deine Bestätigung. Stoppe vorher die Air Bridge.</sys:String>
     <sys:String x:Key="UiInstallDriver">Treiber installieren …</sys:String>
+    <sys:String x:Key="UiCheckDriver">Treiber prüfen …</sys:String>
     <sys:String x:Key="UiRollbackDriver">Zurücksetzen …</sys:String>
     <sys:String x:Key="UiDriverSource">Ordner prüfen …</sys:String>
     <sys:String x:Key="UiDriverChecking">Prüfe Dateien …</sys:String>

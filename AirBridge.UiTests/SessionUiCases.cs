@@ -6,7 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 
 // Echte WPF-Klicks im Speicher. Die Test-Sitzung ersetzt sämtliche Netzwerkaufrufe.
-internal static class SessionUiCases
+internal static partial class SessionUiCases
 {
     private static readonly BridgeStatus Ready = new("Bereit zum Start", "", "DWA-F18", "Test",
         "Test", "Test", "Windows", "OK", true, false);
@@ -84,7 +84,9 @@ internal static class SessionUiCases
         window.SetLanguage(false);
         Check(window.StateText.Text == "Stopp vorgemerkt", "Stopp bleibt auch auf Deutsch sichtbar");
         checking.SetResult(Active);
-        await Dispatcher.Yield(DispatcherPriority.Background);
+        // Die manuelle Diagnose kann über mehrere Dispatcher-Aufrufe zurückkehren.
+        // Auf den tatsächlichen Stoppaufruf warten, nicht auf einen einzelnen Takt.
+        await session.StopCalled.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Check(session.Stops == 1 && !window.StopButton.IsEnabled && !window.QrButton.IsEnabled,
             "Genau ein Stopp nach verspäteter Bestätigung");
         Click(window.StopButton);
@@ -97,6 +99,7 @@ internal static class SessionUiCases
         await CloseDuringStartAsync(lateSuccess: true);
         await RecheckAfterSignalLossAsync();
         await CheckResolvedSignalLossAsync();
+        await ManualSenderRecheckAsync();
         await CheckLatestRateAsync();
         await CheckTrafficAgeAsync();
         foreach (var outcome in Enum.GetValues<RecheckOutcome>())
@@ -374,13 +377,65 @@ internal static class SessionUiCases
                   window.InternetText.Text == "–" && window.TrayStatusText() == state,
                 "Der aktuelle Befund ersetzt Senderwarnung und alten Internetstatus");
             window.SetLanguage(true);
-            Check(window.TrayStatusText() == english && session.LocalChecks == 1 && session.FullChecks == 1 &&
-                  session.Stops == 0 && session.Starts == 1, "Kein doppelter Stopp nach lokaler Gegenprüfung");
+            Check(window.TrayStatusText() == english && session.LocalChecks == 1 && session.LocalMonitor == true &&
+                  session.FullChecks == 1 && session.Stops == 0 && session.Starts == 1,
+                "Kein doppelter Stopp nach lokaler Gegenprüfung");
             if (owned)
             {
                 session.Stopping.SetResult(Ready);
                 Click(window.StopButton);
             }
+            window.Close();
+        }
+    }
+
+    private static async Task ManualSenderRecheckAsync()
+    {
+        foreach (var outcome in new[] { RecheckOutcome.Recovered, RecheckOutcome.Lost, RecheckOutcome.Stop })
+        {
+            var local = new TaskCompletionSource<BridgeStatus?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var session = new FakeSession { LocalCheck = () => local.Task };
+            var window = OpenActiveQr(session);
+            Click(window.MenuCloseButton);
+            var done = new TaskCompletionSource<PerformanceGuard.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken guard = default;
+            window.HasPerformanceJournal = () => false;
+            window.RunPerformance = (_, _, token) => { guard = token; return done.Task; };
+            window.RunQuickAction(TrayMenu.Action.Performance);
+            session.Diagnosis = Task.FromResult(Active);
+            Click(window.DiagnoseButton);
+            Check(session.LocalChecks == 0 && window.PerformanceSwitch.IsChecked == true,
+                "Bestätigte manuelle Prüfung ohne zusätzliche Senderabfrage");
+
+            session.Diagnosis = Task.FromResult(Active with { State = "Sender geändert", WifiActive = false });
+            Click(window.DiagnoseButton);
+            CheckUnconfirmed(window, "Manuelle Gegenprüfung blendet alte Sitzungsdaten aus");
+            Check(session.LocalChecks == 1 && session.LocalMonitor == false && window.StopButton.IsEnabled &&
+                  guard.CanBeCanceled && !guard.IsCancellationRequested, "Manuelle Gegenprüfung bleibt lesend und stoppbar");
+            await window.PollAsync(long.MaxValue);
+            session.Stopping.SetResult(Ready);
+            bool stop = outcome == RecheckOutcome.Stop;
+            if (stop)
+            {
+                Click(window.StopButton);
+                Check(guard.IsCancellationRequested && session.Stops == 0, "Stopp wartet nur auf die Gegenprüfung");
+            }
+            local.SetResult(outcome == RecheckOutcome.Lost ? null : Active);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            bool recovered = outcome == RecheckOutcome.Recovered;
+            Check(guard.IsCancellationRequested == !recovered && window.PerformanceSwitch.IsChecked == recovered &&
+                  window.QrButton.IsEnabled == recovered && window.StopButton.IsEnabled == !stop,
+                $"Leistungsmodus und Funkstatus nach manueller Gegenprüfung {outcome}");
+            if (outcome == RecheckOutcome.Lost)
+            {
+                Click(window.DiagnoseButton);
+                Check(window.StateText.Text == "Sender geändert", "Bestätigter Senderausfall bleibt sichtbar");
+            }
+            Check(session.LocalChecks == 1 && session.FullChecks == 0 && session.Stops == (stop ? 1 : 0) &&
+                  session.Starts == 1, "Keine Prüfschleife, kein automatischer Stopp nach manueller Diagnose");
+            if (!stop) Click(window.StopButton);
+            done.SetResult(PerformanceGuard.Result.Restored);
+            await Dispatcher.Yield(DispatcherPriority.Background);
             window.Close();
         }
     }
@@ -690,6 +745,8 @@ internal static class SessionUiCases
         internal Task<BridgeStatus> FullCheck = Task.FromResult(Active);
         internal Func<Task<BridgeStatus?>>? LocalCheck;
         internal int LocalChecks;
+        internal bool? LocalMonitor;
+        internal readonly TaskCompletionSource StopCalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<BridgeStatus> Stopping = Pending();
 
         public Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel)
@@ -700,14 +757,15 @@ internal static class SessionUiCases
         }
 
         public Task<BridgeStatus> DiagnoseAsync() { Diagnoses++; return Diagnosis; }
-        public Task<BridgeStatus> StopAsync() { Stops++; return Stopping.Task; }
+        public Task<BridgeStatus> StopAsync() { Stops++; StopCalled.TrySetResult(); return Stopping.Task; }
         public void CancelActiveCheck() => Cancellations++;
         public void InterruptForSleep() => Interruptions++;
         public Task<bool?> HasActiveSenderAsync() { SenderChecks++; return Sender; }
         public Task<BridgeStatus> CheckActiveSessionAsync() { FullChecks++; return FullCheck; }
-        public Task<BridgeStatus?> RecheckSenderAsync()
+        public Task<BridgeStatus?> RecheckSenderAsync(bool monitor)
         {
             LocalChecks++;
+            LocalMonitor = monitor;
             return LocalCheck?.Invoke() ?? Task.FromResult<BridgeStatus?>(null);
         }
         public string? ReadTraffic() { TrafficReads++; return TrafficExpired ? null : Traffic; }

@@ -16,6 +16,13 @@ internal static class Program
     private static void Main(string[] args)
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (args is ["--soak", var duration])
+        {
+            if (!int.TryParse(duration, out var seconds) || seconds is < 10 or > 86400)
+                throw new ArgumentException("--soak <10..86400 seconds>");
+            SessionUiCases.Soak(TimeSpan.FromSeconds(seconds));
+            return;
+        }
         if (args is ["--tray-shell"]) { TrayCases.CheckShell(); return; }
         if (args is ["--driver-path", var root])
         {
@@ -103,6 +110,7 @@ internal static class Program
                 Check(window.MenuOverlay.Visibility == Visibility.Collapsed, "Menü schließen");
                 window.Render(ready with { State = "Treiber fehlt", CanStart = false });
                 Check(window.MissingDriverButton.Visibility == Visibility.Visible && window.MissingDriverButton.IsEnabled &&
+                    (window.MissingDriverButton.Content as string) == (en ? "Check driver …" : "Treiber prüfen …") &&
                     window.StateText.Text == (en ? "Driver missing" : "Treiber fehlt"), "Installation bei fehlendem Treiber");
                 Check(window.MenuCloseButton.FocusVisualStyle is not null, "Menüschließen per Tastatur fokussierbar");
                 Arrange(view, 1000, 660);

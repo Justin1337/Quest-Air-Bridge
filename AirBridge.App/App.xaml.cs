@@ -10,20 +10,23 @@ public partial class App : Application
     private EventWaitHandle? _showRequest;
     private RegisteredWaitHandle? _listener;
 
+    private static bool IsElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Bei einem bereits erhöhten Setup kann Windows den ursprünglichen
         // Benutzerkontext nicht wiederherstellen. Dann keine Sitzung öffnen.
-        if (e.Args is ["--after-setup"])
+        var launch = StartupSettings.LaunchMode(e.Args, IsElevated);
+        if (launch == StartupSettings.Launch.ManualStartRequired)
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            {
-                MessageBox.Show("Bitte öffne Quest Air Bridge über das Startmenü.\n" +
-                    "Please open Quest Air Bridge from the Start menu.", "Quest Air Bridge");
-                Shutdown();
-                return;
-            }
+            MessageBox.Show("Bitte öffne Quest Air Bridge über das Startmenü.\n" +
+                "Please open Quest Air Bridge from the Start menu.", "Quest Air Bridge");
+            Shutdown();
+            return;
         }
         // Der Wächter verwendet dieselbe EXE, aber weder Fenster noch WLAN-API.
         if (e.Args is ["--session-guard", var pid, var birth] &&
@@ -37,7 +40,7 @@ public partial class App : Application
         if (!first)
         {
             // Ein zweiter Start über die Verknüpfung holt das vorhandene Fenster zurück.
-            if (e.Args is not (["--autostart"] or ["--autostart-minimized"])) _showRequest.Set();
+            if (launch == StartupSettings.Launch.Interactive) _showRequest.Set();
             Shutdown();
             return;
         }
@@ -47,7 +50,7 @@ public partial class App : Application
         MainWindow = window;
         _listener = ThreadPool.RegisterWaitForSingleObject(_showRequest, (_, _) =>
             Dispatcher.BeginInvoke(window.RestoreWindow), null, Timeout.Infinite, false);
-        _ = window.StartDesktopAsync(StartupSettings.StartHidden(e.Args));
+        _ = window.StartDesktopAsync(launch == StartupSettings.Launch.AutoMinimized);
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -977,18 +977,26 @@ public sealed partial class BridgeController : IBridgeSession
         }
     }
 
+    internal const string MissingDriverMessage =
+        "Windows erkennt die DWA-F18 am USB-Anschluss. Prüfe den Treiber. Nach einem abgebrochenen Update bietet die App zuerst eine passende Sicherung an, falls vorhanden.";
+
     private async Task<BridgeStatus> MissingAdapterAsync()
     {
         // Ein USB-Gerät ohne Treiber ist noch keine Netzwerkkarte.
         var state = await Task.Run(DriverDetection.Inspect);
         if (state == DriverState.Missing)
-            return Status("Treiber fehlt", "Windows erkennt die DWA-F18 am USB-Anschluss. Installiere den passenden Treiber und prüfe das Gerät erneut.",
+            return Status("Treiber fehlt", MissingDriverMessage,
                 false, false, missing: true) with { Adapter = "D-Link DWA-F18" };
         if (state != DriverState.Absent)
             return Status("Treiberproblem", "Prüfe die DWA-F18 im Geräte-Manager und schließe nur ein Gerät an.",
                 false, false, missing: true);
         return Status("Dongle fehlt", "Keine präsente Netzwerkkarte mit USB\\VID_2001&PID_3323 gefunden.", false, false, missing: true);
     }
+
+    // Nach einem automatischen Stopp kann das Internet noch funktionieren,
+    // während der USB-Adapter bereits abgezogen wurde.
+    internal static bool CanStartWithAdapter(bool allowed, PnpNetworkAdapter? adapter) =>
+        allowed && adapter is { IsStarted: true, ProblemCode: null };
 
     private BridgeStatus Status(string state, string detail, bool canStart, bool canStop,
         PnpNetworkAdapter? adapter = null, bool missing = false)
@@ -997,7 +1005,7 @@ public sealed partial class BridgeController : IBridgeSession
         _lastDetail = detail;
         return new BridgeStatus(state, detail, adapter?.Name ?? "Nicht gefunden",
             adapter?.DeviceInstanceId ?? "–", adapter?.InterfaceGuid.ToString() ?? "–",
-            adapter?.Driver ?? "–", OsBuild, _internet, canStart, canStop)
+            adapter?.Driver ?? "–", OsBuild, _internet, CanStartWithAdapter(canStart, adapter), canStop)
             { MonitorActive = ShouldMonitor, PendingShutdown = _offWhileStopping is not null };
     }
 

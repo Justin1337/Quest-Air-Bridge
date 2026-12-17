@@ -32,7 +32,16 @@ internal sealed class StartupSettings
         _executable = executable;
     }
 
-    internal static bool StartHidden(string[] args) => args is [Hidden];
+    internal enum Launch { Interactive, Auto, AutoMinimized, ManualStartRequired }
+
+    // Nur ein Autostart darf ein bereits minimiertes Fenster verborgen lassen.
+    internal static Launch LaunchMode(string[] args, Func<bool> isElevated) => args switch
+    {
+        [Hidden] => Launch.AutoMinimized,
+        [Normal] => Launch.Auto,
+        ["--after-setup"] when isElevated() => Launch.ManualStartRequired,
+        _ => Launch.Interactive
+    };
 
     internal (bool Enabled, bool Minimized) Read()
     {

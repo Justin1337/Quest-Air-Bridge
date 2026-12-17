@@ -1,0 +1,5 @@
+# The portable launcher and package builder need LF even in Windows checkouts.
+linux/** text=auto eol=lf
+.github/workflows/*.yml text eol=lf
+*.png binary
+*.ico binary
