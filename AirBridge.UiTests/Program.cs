@@ -45,12 +45,13 @@ internal static class Program
             Check(window.FindName("TrayButton") is null, "Kein Kurzmenü in der Titelleiste");
             var view = (Grid)window.Content;
             var ready = new BridgeStatus("Bereit zum Start",
-                "Windows verlangt beim Start eine Bestätigung, um bestehende Internetfreigaben zu prüfen. Danach prüft die App den Sender und das 5-GHz-Signal.",
+                BridgeController.PreviewDetail,
                 "D-Link DWA-F18 VR Air Bridge", @"USB\VID_2001&PID_3323", "Wi-Fi 2",
                 "Realtek · 1.27.831.2023", legacy ? "Windows 10" : "Windows 11 · 25H2",
-                "Route zu 1.1.1.1 über Wi-Fi; DNS und HTTPS OK", true, false);
+                "Route über Wi-Fi · Test beim Start", true, false);
             var active = ready with { State = "Air Bridge aktiv", WifiActive = true, MonitorActive = true,
                 Detail = "DWA-F18 als Sender bestätigt. 5 GHz mit zweitem WLAN-Adapter bestätigt (5180 MHz). Verbundene Geräte: 1. Wähle das WLAN auf der Quest und prüfe die IP-Adresse.",
+                Internet = "Route zu 1.1.1.1 über Wi-Fi; DNS und HTTPS OK",
                 CanStart = false, CanStop = true, TrafficText = "↑ 83.1 Mbit/s    ↓ 2.4 Mbit/s" };
             window.SsidBox.Text = "Quest-AirBridge";
             // Synthetischer Platzhalter. Die Vorschau zeigt nur die Maskierung.
@@ -65,6 +66,9 @@ internal static class Program
                       window.HeadsetIcon.Source == window.Icon, "VR-Symbol in Titelzeile und Fenster");
                 Check((window.StartButton.Content as string)?.Contains(en ? "Start" : "Starten") == true, "Schaltfläche");
                 Check(window.StateText.Text == (en ? "Ready to start" : ready.State), "Status");
+                Check(window.InternetText.Text == (en ? "Route via Wi-Fi · Checked on start" : ready.Internet) &&
+                      window.DetailText.Text.Contains(en ? "DWA-F18 detected" : "DWA-F18 erkannt"),
+                      "Lokale Vorschau meldet keinen ungeprüften Interneterfolg");
                 Check(window.LegacyPanel.Visibility == (legacy ? Visibility.Visible : Visibility.Collapsed), "Windows-Profil");
                 Check(window.CredentialsPanel.Visibility == (legacy ? Visibility.Collapsed : Visibility.Visible), "Passwortfeld");
                 Check(window.SsidBox.Text == "Quest-AirBridge", "WLAN-Name");
@@ -180,7 +184,15 @@ internal static class Program
             "Keine Warnung aus Rundung, Zeitlücke oder unbekannter Gerätezahl");
         var points = new[] { 40, 58, 65, 72, 81, 76, 80, 66, 54, 72, 77, 80, 75, 79, 83.1 }
             .Select((up, i) => new TrafficRate(up, 2.4 + (i % 7) * .65)).ToArray();
-        window.RenderHistory(new(points, points.Average(p => p.Up), points.Average(p => p.Down), 30), 1);
+        var normal = new TrafficHistory(points, points.Average(p => p.Up), points.Average(p => p.Down), 30)
+            { Errors = 0, Discards = 0 };
+        window.RenderHistory(normal with { Errors = 3, Discards = 1 }, 1);
+        Check(window.PacketCounters.Text.Contains(en ? "Packet errors  3" : "Paketfehler  3") &&
+              window.PacketCounters.Text.EndsWith("1") && window.PacketCounters.Foreground.ToString() == "#FFFFB887",
+              "Fehler und verworfene Pakete werden getrennt angezeigt");
+        window.RenderHistory(normal, 1);
+        Check(window.PacketCounters.Text.EndsWith("0") && window.PacketCounters.Foreground == window.Foreground,
+              "Echte Nullwerte heben den Hinweis auf");
         Arrange(view, 1000, 660);
         Check(window.UpCurve.Data.Bounds.Width == 450 && window.DownCurve.Data.Bounds.Width == 450 &&
             window.MissingBands.Data is null &&
@@ -191,6 +203,10 @@ internal static class Program
         var known = points.Where(p => !p.Missing).ToArray();
         window.RenderHistory(new(points, known.Average(p => p.Up), known.Average(p => p.Down), 30), 1);
         Arrange(view, 1000, 660);
+        Check(window.PacketCounters.Text.Count(c => c == '–') == 2 &&
+              window.HistoryBackButton.TranslatePoint(new Point(0, window.HistoryBackButton.ActualHeight),
+                  window.HistoryPanel).Y <= window.HistoryPanel.ActualHeight + .5,
+              "Keine erfundenen Nullwerte und vollständiger Zurück-Knopf");
         foreach (var curve in new[] { window.UpCurve.Data, window.DownCurve.Data })
         {
             var parts = PathGeometry.CreateFromGeometry(curve).Figures;

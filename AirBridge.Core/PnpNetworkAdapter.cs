@@ -108,6 +108,8 @@ internal sealed record PnpNetworkAdapter(
         try
         {
             var matches = new List<PnpNetworkAdapter>();
+            // Nur innerhalb dieser Aufzählung teilen, nie zwischen parallelen Prüfungen.
+            var instanceBuffer = new StringBuilder(1024);
             for (uint index = 0; ; index++)
             {
                 var data = new SpDevinfoData { CbSize = (uint)Marshal.SizeOf<SpDevinfoData>() };
@@ -118,14 +120,9 @@ internal sealed record PnpNetworkAdapter(
                     throw new Win32Exception(error, "PnP-Geräteliste konnte nicht vollständig gelesen werden.");
                 }
 
-                var instanceId = ReadInstanceId(set, ref data);
-                var ids = ReadProperty(set, ref data, SpdrpHardwareId)?.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-                    ?? [];
-                var actualId = ids.FirstOrDefault(IsMatchingUsbId);
-                if (actualId is null && !IsMatchingUsbId(instanceId))
-                    continue;
-
-                actualId ??= instanceId;
+                var instanceId = ReadInstanceId(set, ref data, instanceBuffer);
+                var actualId = SelectNetworkId(ReadProperty(set, ref data, SpdrpHardwareId), instanceId);
+                if (actualId is null) continue;
                 var driverKey = ReadProperty(set, ref data, SpdrpDriver)?.TrimEnd('\0');
                 if (string.IsNullOrWhiteSpace(driverKey))
                     throw new InvalidOperationException($"DWA-F18 ist präsent, hat aber keinen zugeordneten Netzwerktreiber ({instanceId}).");
@@ -303,6 +300,21 @@ internal sealed record PnpNetworkAdapter(
         id.StartsWith(ExpectedUsbPrefix + "&", StringComparison.OrdinalIgnoreCase) ||
         id.StartsWith(ExpectedUsbPrefix + "\\", StringComparison.OrdinalIgnoreCase);
 
+    internal static string? SelectNetworkId(string? hardwareIds, string instanceId)
+    {
+        // Fremde Netzwerkkarten ohne String-Array prüfen. Für Kandidaten
+        // entscheidet weiterhin der vollständige Vergleich inklusive Grenze.
+        var ids = hardwareIds.AsSpan();
+        foreach (var range in ids.Split('\0'))
+        {
+            var entry = ids[range];
+            if (!entry.StartsWith(ExpectedUsbPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var id = entry.ToString();
+            if (IsMatchingUsbId(id)) return id;
+        }
+        return IsMatchingUsbId(instanceId) ? instanceId : null;
+    }
+
     // Die virtuelle WLAN-Schnittstelle hat eine eigene GUID. Ihr übergeordnetes
     // PnP-Gerät muss genau der für diesen Start ausgewählte USB-Adapter sein.
     // So genügt ein zufällig gleichnamiges Netz in der Nachbarschaft nicht.
@@ -337,9 +349,9 @@ internal sealed record PnpNetworkAdapter(
     [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_IDW", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint CmGetDeviceId(uint devInst, StringBuilder buffer, uint size, uint flags);
 
-    private static string ReadInstanceId(IntPtr set, ref SpDevinfoData data)
+    private static string ReadInstanceId(IntPtr set, ref SpDevinfoData data, StringBuilder? buffer = null)
     {
-        var text = new StringBuilder(1024);
+        var text = buffer?.Clear() ?? new StringBuilder(1024);
         if (!SetupDiGetDeviceInstanceId(set, ref data, text, text.Capacity, out _))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "PnP-Gerätekennung konnte nicht gelesen werden.");
         return text.ToString();

@@ -51,6 +51,8 @@ Stoppe die Sitzung, schließe die App und öffne das Setup derselben oder einer 
 
 ## WLAN einrichten
 
+Beim Öffnen liest die App die Gerätedaten und die lokale Route. Die erste Anzeige bestätigt noch keinen Internetzugang. **Erneut prüfen** führt die vollständige Diagnose aus. **Starten** prüft Verbindung, Freigaben und Funk unabhängig von der Vorschau.
+
 **Windows 11 ab 24H2** · Schließe die DWA-F18 an und wähle in der App einen eindeutigen WLAN-Namen und ein Passwort für diese Sitzung. Die App speichert das Passwort nicht in einer Datei. **Kopieren** legt es in die Windows-Zwischenablage.
 
 Mit **Passwort zeigen** kannst du das Passwort ablesen. **Esc** verdeckt es sofort. Das passiert auch nach einer Minute ohne Eingabe, beim Kopieren, beim Öffnen des Menüs und beim Fenster- oder Sprachwechsel. Während die Air Bridge läuft, kannst du den Namen und das eingeblendete Passwort markieren. Änderungen sind nach dem Stoppen wieder möglich.
@@ -85,6 +87,7 @@ WLAN-Namen dürfen bis zu 32 Byte lang sein. Umlaute und Emoji benötigen mehrer
 - Die große Zahl zeigt die aktuelle Datenrate aus dem letzten Messintervall.
 - **Ø** zeigt den Durchschnitt aus bis zu 15 Messintervallen. Längere Intervalle zählen entsprechend stärker.
 - **Geräte** zeigt die zuletzt bekannte Anzahl verbundener Geräte. Die App fragt sie etwa alle 20 Sekunden ab.
+- **Paketfehler** und **Verworfen** summieren die Windows-Zähler des virtuellen Adapters in beiden Richtungen für den angezeigten Zeitraum. Bei einer Messlücke oder einem zurückgesetzten Zähler steht dort ein Strich. Auch bei null Fehlern können Daten auf dem Funkweg verloren gehen oder zu spät ankommen. Die App sendet dafür keine Testpakete.
 
 **Gelbe Bereiche** markieren Messlücken. Wenn Windows vorübergehend keine Zähler liefert, zeigt die App einen Strich, bis wieder zwei gültige Werte vorliegen. Diese Zeit zählt nicht zum Durchschnitt. Gemessene Nullwerte zählen mit.
 

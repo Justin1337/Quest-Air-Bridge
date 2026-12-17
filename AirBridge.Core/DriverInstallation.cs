@@ -10,7 +10,8 @@ namespace AirBridge.Core;
 // Ein Prozessabbruch oder ein unbekannter Exitcode ist kein Erfolg.
 public enum DriverResult
 {
-    Failed = 10, Changed, NoBackup, InUse, Canceled, CheckDevice, Reboot, Completed, InvalidHelper, StillRunning
+    Failed = 10, Changed, NoBackup, InUse, Canceled, CheckDevice, Reboot, Completed, InvalidHelper, StillRunning,
+    HotspotActive, HotspotUnknown
 }
 
 public readonly record struct DriverCheck(DriverInfo Current, DriverPlan? Plan, bool RecoveryUnavailable = false);
@@ -87,6 +88,17 @@ public static class DriverInstallation
         return plan?.Rollback == rollback ? plan : null;
     }
 
+    public static DriverResult? CheckHotspot(DriverPlan plan) =>
+        CheckHotspot(plan.Current.State, BridgeController.FindTetheringConflict);
+
+    internal static DriverResult? CheckHotspot(DriverState state, Func<string?> readConflict)
+    {
+        // Code 28 ohne Treiberbindung hat keine aktive Netzwerkschnittstelle.
+        if (state == DriverState.Missing) return null;
+        try { return readConflict() == null ? null : DriverResult.HotspotActive; }
+        catch (Exception) { return DriverResult.HotspotUnknown; }
+    }
+
     internal static async Task<bool> IsTrustedHelperAsync(CancellationToken token)
     {
         var expected = Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -111,6 +123,8 @@ public static class DriverInstallation
             if (plan != Prepare(plan.Rollback) || plan.Rollback != (source is null)) return DriverResult.Changed;
             if (source != null && !await DriverSource.IsVerifiedAsync(source, token).ConfigureAwait(false))
                 return DriverResult.Failed;
+            // Während der Paketauswahl kann ein anderer Hotspot gestartet worden sein.
+            if (CheckHotspot(plan) is { } blocked) return blocked;
             var name = PipePrefix + Guid.NewGuid().ToString("N");
             using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous);

@@ -100,11 +100,11 @@ public sealed partial class BridgeController
         finally { Interlocked.CompareExchange(ref _activeCheck, null, check); }
     }
 
-    private async Task<BridgeStatus> RunSessionCheckAsync(bool monitor)
+    private async Task<BridgeStatus> RunSessionCheckAsync(bool monitor, bool preview = false)
     {
         using var check = new CancellationTokenSource();
         Interlocked.Exchange(ref _activeCheck, check);
-        try { return await Task.Run(() => ReadSessionAsync(monitor, check.Token)); }
+        try { return await Task.Run(() => ReadSessionAsync(monitor, check.Token, preview)); }
         finally { Interlocked.CompareExchange(ref _activeCheck, null, check); }
     }
 

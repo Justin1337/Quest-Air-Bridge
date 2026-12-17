@@ -255,7 +255,7 @@ public partial class MainWindow : Window
             // Nach Standby übernimmt bereits die Prüfung beim Aufwachen.
             if (cycle != _wakeCycle || _closeRequested || _allowClose) return;
         }
-        await RunAsync(_bridge.DiagnoseAsync, T("Geräte werden geprüft …", "Checking devices …"));
+        await RunAsync(_bridge.PreviewAsync, T("Geräte werden geprüft …", "Checking devices …"));
     }
 
     private async void Diagnose_Click(object sender, RoutedEventArgs e)

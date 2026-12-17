@@ -46,6 +46,7 @@ var hardware = args.Contains("--hardware", StringComparer.OrdinalIgnoreCase);
 var tests = new List<(string Name, Action Run)>
 {
     ("DWA-F18-Hardwarekennung und Grenzfälle", HardwareIdCases),
+    ("PnP-Netzwerkliste: Kennungsreihenfolge, Rückfall und Speicherbedarf", NetworkIdCases),
     ("Treiberinstallation nur bei eindeutiger DWA-F18 mit fehlendem oder älterem Treiber", DriverDetectionCases),
     ("Datenrate nur für dieselbe laufende Sitzung", TrafficCases),
     ("Zeitgewichteter Verlauf und Messlücken", TrafficHistoryCases.Run),
@@ -226,6 +227,43 @@ static void HardwareIdCases()
         Require(!PnpNetworkAdapter.IsMatchingUsbId(id), "Eine fremde Kennung wurde akzeptiert.");
 }
 
+static void NetworkIdCases()
+{
+    const string target = @"USB\VID_2001&PID_3323";
+    const string instance = target + @"\test";
+    const string first = @"usb\vid_2001&pid_3323&rev_0002";
+    const string unrelated = @"PCI\VEN_1234&DEV_5678";
+    const string others = unrelated + "\0" + @"USB\VID_2001&PID_3321" + "\0\0";
+
+    // Bisherige Erkennung als Referenz. Die erste passende Hardware-ID
+    // hat Vorrang vor der Instanz, inklusive ihrer Originalschreibweise.
+    static string? Reference(string? ids, string device) =>
+        ids?.Split('\0', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(PnpNetworkAdapter.IsMatchingUsbId)
+        ?? (PnpNetworkAdapter.IsMatchingUsbId(device) ? device : null);
+
+    foreach (var ids in new string?[] {
+        null, "", "\0\0", others, target, first, "X" + target,
+        target + "0\0" + target + "X", "\0" + first + "\0\0" + target + "\0",
+        others + target + "X\0" + first, target + "\0" + target, instance + "\0" + first })
+    foreach (var device in new[] { unrelated, instance, target + "0" })
+        Require(PnpNetworkAdapter.SelectNetworkId(ids, device) == Reference(ids, device),
+            "Die Auswahl aus der Hardwareliste weicht vom bisherigen Vergleich ab.");
+
+    long Allocated(Func<string?, string, string?> select)
+    {
+        _ = select(others, unrelated);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 256; i++)
+            Require(select(others, unrelated) is null, "Fremde Netzwerkkarte angenommen.");
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    var previous = Allocated(Reference);
+    var current = Allocated(PnpNetworkAdapter.SelectNetworkId);
+    Console.WriteLine($"PnP-ID-Auswahl für 256 simulierte Fremdgeräte: {previous} → {current} Bytes zugewiesen.");
+    Require(current < previous, "Speicherbedarf der ID-Auswahl nicht gesunken.");
+}
+
 static void DriverDetectionCases()
 {
     const string id = @"USB\VID_2001&PID_3323";
@@ -243,6 +281,11 @@ static void DriverDetectionCases()
     Require(DriverDetection.Read([], out var absent).State == DriverState.Absent && absent is null,
         "Kein angeschlossenes Gerät.");
     var missing = DriverDetection.Resolve(instance, DriverState.Missing, false, null, null);
+    Require(DriverInstallation.CheckHotspot(DriverState.Missing, () => throw new InvalidOperationException()) == null &&
+        DriverInstallation.CheckHotspot(DriverState.Ready, () => null) == null &&
+        DriverInstallation.CheckHotspot(DriverState.Ready, () => "active") == DriverResult.HotspotActive &&
+        DriverInstallation.CheckHotspot(DriverState.Ready, () => throw new InvalidOperationException()) == DriverResult.HotspotUnknown,
+        "Hotspotprüfung unterscheidet Code 28, freie, belegte und unlesbare Schnittstellen.");
     Require(missing.Info.CanInstall && missing.Info.Installed is null && missing.InfName is null,
         "Fehlender Treiber erhält keine fremde Version.");
     Require(DriverDetection.Read([missing, missing with { InstanceId = "test2" }], out var multiple)

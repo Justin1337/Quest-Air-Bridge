@@ -77,8 +77,14 @@ public sealed partial class BridgeController : IBridgeSession
     /// <summary>Lesende Bestandsaufnahme ohne Standortanfrage oder Hotspot-Start.</summary>
     public Task<BridgeStatus> DiagnoseAsync() => RunSessionCheckAsync(monitor: false);
 
+    // Beim Öffnen weder Netzwerkverkehr erzeugen noch ICS oder den WLAN-Dienst abfragen.
+    // „Erneut prüfen“ und der echte Start führen alle bisherigen Prüfungen aus.
+    public Task<BridgeStatus> PreviewAsync() => RunSessionCheckAsync(monitor: false, preview: true);
+
+    public const string PreviewDetail = "DWA-F18 erkannt. Beim Start prüft die App Internet, Freigaben und das 5-GHz-Signal. Windows kann eine Bestätigung anfordern.";
+
     // Unter derselben Sperre prüfen und reagieren, damit der Befund zur Sitzung passt.
-    private async Task<BridgeStatus> ReadSessionAsync(bool monitor, CancellationToken token = default)
+    private async Task<BridgeStatus> ReadSessionAsync(bool monitor, CancellationToken token = default, bool preview = false)
     {
         await _gate.WaitAsync();
         bool confirmed = false;
@@ -114,6 +120,14 @@ public sealed partial class BridgeController : IBridgeSession
             // Ein verspäteter Fehler soll einmal sichtbar sein, bevor eine
             // neue Diagnose ihn mit dem Leerlaufzustand überschreiben kann.
             if (_continuity.TakeNotice(ref _lateStatus) is { } late) return late;
+            if (preview && _ownedManager is null && _uncertainManager is null)
+            {
+                _internet = ReadInternetRoute() is uint route && TryReadRouteAlias(route) is { Length: > 0 } name
+                    ? $"Route über {name} · Test beim Start" : "Ungeprüft";
+                var device = PnpNetworkAdapter.Find();
+                if (device is null) return await MissingAdapterAsync();
+                return DeviceIssue(device) ?? Status("Bereit zum Start", PreviewDetail, true, false, device);
+            }
             // Die unabhängige PnP-Aufzählung braucht den UI-Thread nicht.
             var readAdapter = Task.Run(PnpNetworkAdapter.Find);
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -184,12 +198,7 @@ public sealed partial class BridgeController : IBridgeSession
 
             if (adapter is null)
                 return await MissingAdapterAsync();
-            if (adapter.ProblemCode is not null)
-                return Status("Treiberproblem", $"Windows meldet für die DWA-F18 PnP-Problemcode {adapter.ProblemCode}.", false, false, adapter);
-            if (!adapter.IsStarted)
-                return Status("Treiberproblem", "DWA-F18 ist präsent, aber laut PnP nicht gestartet.", false, false, adapter);
-            if (!HotspotMode.Available)
-                return Status("API fehlt", MissingApi, false, false, adapter);
+            if (DeviceIssue(adapter) is { } issue) return issue;
             // Die Fähigkeit ist ohne Standortdialog lesbar. Erst Starten fragt nach Zugriff.
             var profile = NetworkInformation.GetInternetConnectionProfile();
             if (profile is null)
@@ -203,11 +212,7 @@ public sealed partial class BridgeController : IBridgeSession
             if (!net.Ok)
                 return Status("Internet prüfen", $"Die PC-Internetprüfung ist fehlgeschlagen: {net.Description}", false, false, adapter);
 
-            try { EnsureNoForeignTethering(); }
-            catch (InvalidOperationException ex)
-            {
-                return Status("Fremde Sitzung", ex.Message, false, false, adapter);
-            }
+            if (TetheringIssue(adapter) is { } conflict) return conflict;
 
             if (shares.State == IcsInspectionState.Unknown)
                 return Status("Bereit zum Start", "Windows verlangt beim Start eine Bestätigung, um bestehende Internetfreigaben zu prüfen. Danach prüft die App den Sender und das 5-GHz-Signal.", true, false, adapter);
@@ -239,6 +244,15 @@ public sealed partial class BridgeController : IBridgeSession
     }
 
     private const string MissingApi = "Windows unterstützt die erforderliche Hotspot-Funktion nicht.";
+
+    private BridgeStatus? DeviceIssue(PnpNetworkAdapter adapter)
+    {
+        if (adapter.ProblemCode is not null)
+            return Status("Treiberproblem", $"Windows meldet für die DWA-F18 PnP-Problemcode {adapter.ProblemCode}.", false, false, adapter);
+        if (!adapter.IsStarted)
+            return Status("Treiberproblem", "DWA-F18 ist präsent, aber laut PnP nicht gestartet.", false, false, adapter);
+        return HotspotMode.Available ? null : Status("API fehlt", MissingApi, false, false, adapter);
+    }
     private const string ProfileMismatch = "Prüfe in Windows den WLAN-Namen und das feste 5-GHz-Band. Lass den mobilen Hotspot ausgeschaltet.";
 
     /// <summary>Ein einzelner bewusst angeforderter Startversuch, ohne Retry.</summary>
@@ -284,6 +298,10 @@ public sealed partial class BridgeController : IBridgeSession
             if (!HotspotMode.Available)
                 return Status("API fehlt", MissingApi, false, false, adapter);
 
+            // Fremde Sitzungen vor Netztest und Berechtigungsdialog erkennen.
+            if (await Task.Run(() => TetheringIssue(adapter), cancel) is { } conflict) return conflict;
+            cancel.ThrowIfCancellationRequested();
+
             // DNS/HTTPS und Route vor dem ersten schreibenden Windows-Aufruf.
             var before = await CheckInternetAsync(cancel);
             cancel.ThrowIfCancellationRequested();
@@ -326,8 +344,6 @@ public sealed partial class BridgeController : IBridgeSession
             if (shares.State == IcsInspectionState.Conflict)
                 return Status("Freigabekonflikt", shares.Detail, false, false, adapter);
 
-            // Bei aktiver oder unklarer Fremdsitzung vor dem Start abbrechen.
-            await Task.Run(EnsureNoForeignTethering, cancel);
             cancel.ThrowIfCancellationRequested();
             var manager = NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile, target);
             if (manager.TetheringOperationalState != TetheringOperationalState.Off)
@@ -416,7 +432,8 @@ public sealed partial class BridgeController : IBridgeSession
             var freshTargetIndex = AdapterSelection.FindUniqueTargetIndex(current.InterfaceGuid,
                 freshWifiAdapters.Select(w => w.NetworkAdapter.NetworkAdapterId).ToArray());
             target = freshWifiAdapters[freshTargetIndex].NetworkAdapter;
-            await Task.Run(EnsureNoForeignTethering, cancel);
+            if (await Task.Run(() => TetheringIssue(current), cancel) is { } newConflict) return newConflict;
+            cancel.ThrowIfCancellationRequested();
             manager = NetworkOperatorTetheringManager.CreateFromConnectionProfile(finalProfile, target);
             if (manager.TetheringOperationalState != TetheringOperationalState.Off)
                 return Status("Konflikt", "Hotspot ist während der Prüfung aktiv geworden. Kein Startversuch.", false, false, current);
@@ -889,22 +906,37 @@ public sealed partial class BridgeController : IBridgeSession
         finally { gate.Release(); }
     }
 
-    private static void EnsureNoForeignTethering()
+    internal const string UnknownTethering = "Windows konnte den Hotspot-Status nicht lesen. Prüfe den mobilen Hotspot und wähle „Erneut prüfen“.";
+
+    private BridgeStatus? TetheringIssue(PnpNetworkAdapter adapter)
+    {
+        try
+        {
+            return FindTetheringConflict() is { } message
+                ? Status("Fremde Sitzung", message, false, false, adapter) : null;
+        }
+        catch (Exception) { return Status("Hotspot unklar", UnknownTethering, false, false, adapter); }
+    }
+
+    internal static string? FindTetheringConflict()
     {
         var direct = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
             n.OperationalStatus == OperationalStatus.Up &&
             n.Description.Contains("Wi-Fi Direct", StringComparison.OrdinalIgnoreCase));
         if (direct is not null)
-            throw new InvalidOperationException($"Eine Wi-Fi-Direct-Schnittstelle ist aktiv ({direct.Name}); kein Start.");
+            return $"Eine Wi-Fi-Direct-Schnittstelle ist aktiv ({direct.Name}); kein Start.";
 
         var profiles = NetworkInformation.GetConnectionProfiles();
         foreach (var profile in profiles)
         {
             // Ein anderes Profil kann bereits einen Hotspot besitzen. Im Zweifel abbrechen.
             var manager = NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
-            if (manager.TetheringOperationalState != TetheringOperationalState.Off)
-                throw new InvalidOperationException($"Eine andere Hotspot-Sitzung ist {manager.TetheringOperationalState}; kein Start.");
+            var state = manager.TetheringOperationalState;
+            if (state == TetheringOperationalState.Unknown) throw new InvalidOperationException(UnknownTethering);
+            if (state != TetheringOperationalState.Off)
+                return $"Eine andere Hotspot-Sitzung ist {state}; kein Start.";
         }
+        return null;
     }
 
     internal sealed record InternetCheck(bool Ok, string Description, uint? RouteIndex,

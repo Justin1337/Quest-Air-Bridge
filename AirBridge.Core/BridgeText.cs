@@ -15,6 +15,8 @@ public static class BridgeText
     {
         // Zustände der Oberfläche
         ["Bereit zum Start"] = "Ready to start",
+        [BridgeController.PreviewDetail] =
+            "DWA-F18 detected. When you select Start, the app checks internet access, sharing and the 5 GHz signal. Windows may ask for confirmation.",
         ["Profil prüfen"] = "Check your hotspot profile",
         ["Windows unterstützt die erforderliche Hotspot-Funktion nicht."] = "Windows does not support the required hotspot feature.",
         ["Prüfe in Windows den WLAN-Namen und das feste 5-GHz-Band. Lass den mobilen Hotspot ausgeschaltet."] = "Check that the Wi-Fi name matches and the band is set to 5 GHz in Windows. Leave Mobile hotspot off.",
@@ -47,6 +49,7 @@ public static class BridgeText
         ["Vorgang beendet"] = "Operation complete",
         ["Diagnosefehler"] = "Check failed",
         ["Hotspot unklar"] = "Hotspot status unknown",
+        [BridgeController.UnknownTethering] = "Windows could not read the hotspot status. Check Mobile hotspot and select “Check again”.",
         ["Hotspot gesperrt"] = "Hotspot blocked",
         ["Fremde Sitzung"] = "Another session is active",
         ["Konflikt"] = "Conflict",
@@ -244,6 +247,7 @@ public static class BridgeText
         new("Eine andere Hotspot-Sitzung ist {0}; kein Start.", "Another hotspot session reports {0}. Startup canceled."),
         new("HTTPS-Status {0}", "HTTPS status {0}"),
         new("Route zu 1.1.1.1 über unbekannt; DNS und HTTPS OK", "Route to 1.1.1.1 via an unknown adapter. DNS and HTTPS OK"),
+        new("Route über {0} · Test beim Start", "Route via {0} · Checked on start"),
         new("Route zu 1.1.1.1 über {0}; DNS und HTTPS OK", "Route to 1.1.1.1 via {0}. DNS and HTTPS OK"),
         new("DNS/HTTPS: {0}", "DNS/HTTPS: {0}", 0),
         new("{0} dauerte länger als {1} Sekunden. Kein Hotspot gestartet; bitte Diagnose erneut ausführen.",

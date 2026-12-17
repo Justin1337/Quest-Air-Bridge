@@ -11,6 +11,7 @@
     <sys:String x:Key="UiTraffic">LIVE DATA RATE</sys:String>
     <sys:String x:Key="UiTrafficPending">No current reading</sys:String>
     <sys:String x:Key="UiHistory">Traffic history</sys:String>
+    <sys:String x:Key="UiPacketScope">Local adapter counts for the time shown. Wireless losses can go undetected. A dash means data is unavailable.</sys:String>
     <sys:String x:Key="UiHistoryHint">View transfer rates while Air Bridge is active.</sys:String>
     <sys:String x:Key="UiHistorySend">↑  PC sends</sys:String>
     <sys:String x:Key="UiHistoryReceive">↓  PC receives</sys:String>

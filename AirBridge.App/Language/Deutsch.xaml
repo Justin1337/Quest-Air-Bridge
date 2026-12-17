@@ -11,6 +11,7 @@
     <sys:String x:Key="UiTraffic">AKTUELLE DATENRATE</sys:String>
     <sys:String x:Key="UiTrafficPending">Kein aktueller Messwert</sys:String>
     <sys:String x:Key="UiHistory">Datenverlauf</sys:String>
+    <sys:String x:Key="UiPacketScope">Lokale Adapterwerte im gezeigten Zeitraum. Verluste auf dem Funkweg können unentdeckt bleiben. „–“ steht für fehlende Werte.</sys:String>
     <sys:String x:Key="UiHistoryHint">Zeigt die Datenraten bei aktiver Air Bridge.</sys:String>
     <sys:String x:Key="UiHistorySend">↑  PC sendet</sys:String>
     <sys:String x:Key="UiHistoryReceive">↓  PC empfängt</sys:String>

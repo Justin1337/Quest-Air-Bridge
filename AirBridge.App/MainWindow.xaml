@@ -600,7 +600,14 @@
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
-                            <TextBlock x:Name="HistoryNote" Text="{DynamicResource UiHistoryNote}" Margin="0,14" FontSize="13"
+                            <Border Background="#1B3041" CornerRadius="10" Padding="12,8" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="PacketCounters" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{DynamicResource UiPacketScope}" Foreground="#C3D7E8"
+                                               Margin="0,3,0,0" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="HistoryNote" Text="{DynamicResource UiHistoryNote}" Margin="0,10" FontSize="13"
                                        Foreground="#C3D7E8" TextWrapping="Wrap" />
                             <Button x:Name="HistoryBackButton" Style="{StaticResource SubtleButton}" Click="HistoryBack_Click"
                                     Content="{DynamicResource UiHistoryBack}" FontSize="13" MinHeight="36" Padding="12,6" />

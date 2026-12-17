@@ -165,7 +165,7 @@ public sealed partial class BridgeController
                 else if (upstream is not null && uplinkId.HasValue && uplinkId != Guid.Empty)
                 {
                     var capability = NetworkOperatorTetheringManager.GetTetheringCapabilityFromConnectionProfile(upstream);
-                    EnsureNoForeignTethering();
+                    if (FindTetheringConflict() is { } conflict) throw new InvalidOperationException(conflict);
                     idle = true;
                     if (capability == TetheringCapability.Enabled)
                         Note(DiagnosticFinding.HotspotReady, hotspot, T("Windows unterstützt den Start. Keine aktive Hotspot-Sitzung erkannt.",

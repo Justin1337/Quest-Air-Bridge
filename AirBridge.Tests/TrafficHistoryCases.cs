@@ -1,5 +1,7 @@
 using AirBridge.Core;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
+using Pair = AirBridge.Core.BridgeController.PacketPair;
 
 // Synthetische Schnittstellenzähler. Keine Netzwerk- oder Gerätezugriffe.
 internal static class TrafficHistoryCases
@@ -66,6 +68,107 @@ internal static class TrafficHistoryCases
         CheckMissingIntervals();
         CheckGapResets();
         CheckExpiry();
+        CheckPacketWindow();
+        CheckPacketValidity();
+        CheckFallbackCounters();
+    }
+
+    private static void CheckPacketWindow()
+    {
+        long second = Stopwatch.Frequency, now = 0;
+        var bridge = new BridgeController { TrafficClock = () => now };
+        var sender = Guid.NewGuid();
+        void Sample(int i)
+        {
+            ulong n = (ulong)i;
+            bridge.RecordTraffic(sender, now = i * second, i * 125_000L, 0,
+                new Pair(100 + n * n, 200 + 3 * n), new Pair(300 + n, 400 + 2 * n));
+        }
+
+        for (int i = 0; i <= 32; i++) Sample(i);
+        // Nur 17→32: (32² - 17²) + 3 × 15 Fehler und 3 × 15 Verwerfungen.
+        Require(bridge.ReadHistory() is { Samples.Length: 15, Seconds: 15, Errors: 780, Discards: 45 },
+            "Paketzähler enthalten Werte vor dem sichtbaren Ring.");
+        bridge.RecordTrafficGap(sender, now = 33 * second);
+        Require(bridge.ReadHistory() is { Errors: null, Discards: null }, "Messlücke überbrückt.");
+        for (int i = 34; i <= 48; i++) Sample(i);
+        Require(bridge.ReadHistory() is { Errors: null, Discards: null }, "Letzte Messlücke noch sichtbar.");
+        Sample(49);
+        Require(bridge.ReadHistory() is { Errors: 1290, Discards: 45 }, "Nach Lücke keine neue Fenstersumme.");
+
+        sender = Guid.NewGuid();
+        Sample(50);
+        Require(bridge.ReadHistory() is null, "Senderwechsel mischt Paketzähler.");
+        Sample(60);
+        now += 10 * second;
+        Require(bridge.ReadHistory() is { Seconds: 10, Errors: 1130, Discards: 30 }, "Grenze von zehn Sekunden.");
+        now++;
+        Require(bridge.ReadHistory() is null, "Abgelaufene Paketstatistik sichtbar.");
+        Sample(71);
+        Require(bridge.ReadHistory() is null, "Lange Pause überbrückt.");
+        Sample(72);
+        Require(bridge.ReadHistory() is { Errors: 146, Discards: 3 }, "Neubeginn nach langer Pause.");
+        bridge.RecordTraffic(sender, now = 73 * second, 0, 0, new Pair(42, 42), new Pair(55, 55));
+        Require(bridge.ReadHistory() is null, "Rückläufige Bytezähler müssen den gesamten Verlauf löschen.");
+    }
+
+    private static void CheckPacketValidity()
+    {
+        var bridge = new BridgeController();
+        var sender = Guid.NewGuid();
+        void Sample(int time, Pair? errors, Pair? discards) =>
+            bridge.RecordTraffic(sender, time * Stopwatch.Frequency, time * 125_000L, 0, errors, discards);
+        var zero = new Pair(0, 0);
+        Sample(0, new Pair(10, 0), zero);
+        Sample(1, new Pair(9, 20), zero);
+        Require(bridge.ReadHistory() is { Errors: null, Discards: 0, AverageUp: 1 },
+            "Zählerreset der einen Richtung durch die andere verdeckt.");
+        for (int i = 2; i <= 16; i++) Sample(i, new Pair(9, 20), zero);
+        Require(bridge.ReadHistory() is { Errors: 0, Discards: 0 }, "Echte Nullwerte fehlen.");
+        Sample(17, new Pair(10, 20), null);
+        Require(bridge.ReadHistory() is { Errors: 1, Discards: null }, "Fehlender Einzelzähler als Null gewertet.");
+
+        bridge.ResetTraffic();
+        Sample(0, zero, zero);
+        Sample(1, new Pair(ulong.MaxValue, 1), new Pair(ulong.MaxValue, 0));
+        Require(bridge.ReadHistory() is { Errors: null, Discards: ulong.MaxValue },
+            "Überlauf beim Addieren der Richtungen.");
+        Sample(2, new Pair(ulong.MaxValue, 1), new Pair(ulong.MaxValue, 1));
+        Require(bridge.ReadHistory() is { Errors: null, Discards: null }, "Überlauf der Fenstersumme.");
+        for (int i = 3; i <= 16; i++) Sample(i, new Pair(ulong.MaxValue, 1), new Pair(ulong.MaxValue, 1));
+        Require(bridge.ReadHistory() is { Errors: 0, Discards: 1 }, "Überlauf nach Ringwechsel nicht verworfen.");
+
+        bridge.ResetTraffic();
+        bridge.RecordTraffic(sender, 0, 0, 0);
+        bridge.RecordTraffic(sender, Stopwatch.Frequency, 0, 0);
+        Require(bridge.ReadHistory() is { Errors: null, Discards: null }, "Ohne Zähler keine Nullwerte.");
+    }
+
+    private static void CheckFallbackCounters()
+    {
+        var stats = new Statistics();
+        Require(BridgeController.ReadPackets(stats, true) == new Pair(1, 2) &&
+                BridgeController.ReadPackets(stats, false) == new Pair(3, 4), "Ersatzmessung vertauscht Zähler.");
+        stats.Invalid = true;
+        Require(BridgeController.ReadPackets(stats, true) is null && BridgeController.ReadPackets(stats, false) is null,
+            "Negative oder nicht lesbare Ersatzwerte übernommen.");
+    }
+
+    private sealed class Statistics : IPInterfaceStatistics
+    {
+        internal bool Invalid;
+        public override long IncomingPacketsWithErrors => Invalid ? -1 : 1;
+        public override long OutgoingPacketsWithErrors => 2;
+        public override long IncomingPacketsDiscarded => 3;
+        public override long OutgoingPacketsDiscarded => Invalid ? throw new NotSupportedException() : 4;
+        public override long BytesReceived => 0;
+        public override long BytesSent => 0;
+        public override long IncomingUnknownProtocolPackets => 0;
+        public override long NonUnicastPacketsReceived => 0;
+        public override long NonUnicastPacketsSent => 0;
+        public override long OutputQueueLength => 0;
+        public override long UnicastPacketsReceived => 0;
+        public override long UnicastPacketsSent => 0;
     }
 
     private static void CheckExpiry()

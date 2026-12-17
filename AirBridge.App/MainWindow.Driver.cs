@@ -48,6 +48,13 @@ public partial class MainWindow
                 return;
             }
 
+            var blocked = await Task.Run(() => DriverInstallation.CheckHotspot(plan));
+            if (!CanShowDriverUi || cycle != _wakeCycle) return;
+            if (blocked is { } reason)
+            {
+                DriverMessage(DriverOutcome(reason, plan.Rollback), true);
+                return;
+            }
             string? source = null;
             if (!plan.Rollback)
             {
@@ -151,6 +158,10 @@ public partial class MainWindow
         DriverResult.Changed => T("Gerät oder Version hat sich geändert. Bitte erneut prüfen.", "Device or version changed. Check again."),
         DriverResult.InUse => T("Trenne eine laufende DWA-F18-Verbindung und warte andere Installationen ab.",
             "Disconnect the DWA-F18 network and wait for any other installation to finish."),
+        DriverResult.HotspotActive => T("Beende zuerst den aktiven Hotspot oder die Wi-Fi-Direct-Verbindung.",
+            "Stop the active hotspot or Wi-Fi Direct connection first."),
+        DriverResult.HotspotUnknown => T("Windows konnte den Hotspot-Status nicht lesen. Prüfe den mobilen Hotspot und versuche es erneut.",
+            "Windows could not read the hotspot status. Check Mobile hotspot and try again."),
         DriverResult.NoBackup => T("Sicherung fehlgeschlagen oder beschädigt. Kein Treiberwechsel.",
             "Backup failed or is damaged. No driver change."),
         DriverResult.Canceled => T("Abgebrochen.", "Canceled."),

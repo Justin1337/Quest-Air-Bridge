@@ -51,6 +51,8 @@ Stop the session, close the app and run the installer for the same or a newer ve
 
 ## Set up Wi-Fi
 
+At launch the app reads device information and the local route. Internet access is still unverified at this point. **Check again** runs the full check. **Start** always checks connectivity, sharing and Wi-Fi independently of the preview.
+
 **Windows 11 version 24H2 or later** · Plug in the DWA-F18. Choose a unique Wi-Fi name and password in the app for this session. The app does not save the password to a file. **Copy** puts it on the Windows clipboard.
 
 Select **Show password** to read the password. Press **Esc** to hide it immediately. It also disappears after a minute without typing, when you copy it, open the menu, switch windows or change the language. While Air Bridge is running, you can select the network name and the visible password. Stop the session before editing them.
@@ -85,6 +87,7 @@ Wi-Fi names can be up to 32 bytes long. Accented letters and emoji can take seve
 - The large number shows the current rate from the most recent measurement interval.
 - **Ø** shows the average over up to 15 intervals, weighted by their duration.
 - **Devices** shows the last known number of connected devices. The app checks this about every 20 seconds.
+- **Packet errors** and **Discarded** show the Windows counters for both directions on the virtual adapter over the time shown. A dash indicates missing data or a counter reset. Even with zero errors, packets may be lost or delayed over Wi-Fi. The app sends no test packets to collect these values.
 
 **Yellow bands** mark missing readings. If Windows temporarily stops reporting counters, the app shows a dash until it has two valid readings again. The average excludes those gaps and includes measured zeros.
 

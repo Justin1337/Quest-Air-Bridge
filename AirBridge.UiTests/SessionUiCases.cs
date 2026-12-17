@@ -706,7 +706,10 @@ internal static partial class SessionUiCases
         var window = new MainWindow(false, false, fake) { HasPerformanceJournal = () => false };
         await window.InitializeSessionAsync();
         await window.InitializeSessionAsync();
-        Check(fake.Diagnoses == 1 && fake.Starts == 0, "Autostart prüft einmal und startet keinen Hotspot");
+        Check(fake.Previews == 1 && fake.Diagnoses == 1 && fake.Starts == 0,
+            "Autostart nutzt einmal die lokale Vorschau und startet keinen Hotspot");
+        Click(window.DiagnoseButton);
+        Check(fake.Previews == 1 && fake.Diagnoses == 2, "Erneut prüfen fordert die vollständige Diagnose an");
         window.RunQuickAction(TrayMenu.Action.Start);
         window.RunQuickAction(TrayMenu.Action.Start);
         Check(fake.Starts == 1 && window.StopButton.IsEnabled, "Kurzmenü teilt die Startsperre");
@@ -733,7 +736,7 @@ internal static partial class SessionUiCases
 
     internal sealed class FakeSession : IBridgeSession
     {
-        internal int Starts, Stops, Diagnoses, Cancellations, SenderChecks, FullChecks, Interruptions;
+        internal int Starts, Stops, Diagnoses, Previews, Cancellations, SenderChecks, FullChecks, Interruptions;
         internal int TrafficReads, HistoryReads;
         internal string? Traffic;
         internal TrafficHistory? History;
@@ -756,6 +759,7 @@ internal static partial class SessionUiCases
             return StartResult;
         }
 
+        public Task<BridgeStatus> PreviewAsync() { Previews++; Diagnoses++; return Diagnosis; }
         public Task<BridgeStatus> DiagnoseAsync() { Diagnoses++; return Diagnosis; }
         public Task<BridgeStatus> StopAsync() { Stops++; StopCalled.TrySetResult(); return Stopping.Task; }
         public void CancelActiveCheck() => Cancellations++;

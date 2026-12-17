@@ -8,7 +8,13 @@ namespace AirBridge.Core;
 public sealed record TrafficRate(double Up, double Down, double Seconds = 2, bool Missing = false);
 
 /// <summary>Alle Geräte gemeinsam. Ältestes Intervall zuerst, neuestes zuletzt.</summary>
-public sealed record TrafficHistory(TrafficRate[] Samples, double AverageUp, double AverageDown, double Seconds);
+public sealed record TrafficHistory(TrafficRate[] Samples, double AverageUp, double AverageDown, double Seconds)
+{
+    // Summe beider Richtungen auf dem virtuellen Adapter, nur für das sichtbare
+    // Zeitfenster. Null bedeutet unvollständig, 0 bedeutet tatsächlich keine.
+    public ulong? Errors { get; init; }
+    public ulong? Discards { get; init; }
+}
 
 public sealed partial class BridgeController
 {
@@ -30,12 +36,28 @@ public sealed partial class BridgeController
     private bool Expired() => _traffic.HasValue && TrafficClock() - _receivedAt > MaxPause;
 
     private string? _rateText;
-    private readonly record struct TrafficSample(Guid Sender, long Timestamp, long Sent, long Received, bool Missing = false);
+    internal readonly record struct PacketPair(ulong Incoming, ulong Outgoing);
 
-    private readonly record struct Interval(long Sent, long Received, double Seconds, bool Missing = false)
+    private readonly record struct TrafficSample(Guid Sender, long Timestamp, long Sent, long Received,
+        PacketPair? Errors = null, PacketPair? Discards = null, bool Missing = false);
+
+    private readonly record struct Interval(long Sent, long Received, double Seconds,
+        ulong? Errors = null, ulong? Discards = null, bool Missing = false)
     {
         public double Up => Sent * 8d / (Seconds * 1_000_000);
         public double Down => Received * 8d / (Seconds * 1_000_000);
+    }
+
+    private static ulong? AddCounters(ulong? first, ulong? second) =>
+        first is ulong a && second is ulong b && a <= ulong.MaxValue - b ? a + b : null;
+
+    // Erst je Richtung die Differenz bilden. Sonst kann ein steigender
+    // Sendezähler den Neustart des Empfangszählers verdecken.
+    private static ulong? PacketDelta(PacketPair? before, PacketPair? after)
+    {
+        if (before is not { } a || after is not { } b ||
+            b.Incoming < a.Incoming || b.Outgoing < a.Outgoing) return null;
+        return AddCounters(b.Incoming - a.Incoming, b.Outgoing - a.Outgoing);
     }
 
     private static TrafficSample? Calculate(TrafficSample point, TrafficSample? previous, out Interval delta)
@@ -56,12 +78,17 @@ public sealed partial class BridgeController
             return point;
         }
         if (seconds < 0.25) return null;
-        delta = new(point.Sent - last.Sent, point.Received - last.Received, seconds);
+        delta = new(point.Sent - last.Sent, point.Received - last.Received, seconds,
+            PacketDelta(last.Errors, point.Errors), PacketDelta(last.Discards, point.Discards));
         return point;
     }
 
     internal void RecordTraffic(Guid sender, long timestamp, long sent, long received) =>
         StoreTraffic(new(sender, timestamp, sent, received));
+
+    internal void RecordTraffic(Guid sender, long timestamp, long sent, long received,
+        PacketPair? errors, PacketPair? discards) =>
+        StoreTraffic(new(sender, timestamp, sent, received, errors, discards));
 
     internal void RecordTrafficGap(Guid sender, long timestamp) =>
         StoreTraffic(new(sender, timestamp, 0, 0, Missing: true));
@@ -122,12 +149,16 @@ public sealed partial class BridgeController
             var samples = new TrafficRate[_intervalCount];
             var start = (_nextInterval + _history.Length - _intervalCount) % _history.Length;
             long sent = 0, received = 0;
+            ulong? errors = 0, discards = 0;
             double elapsed = 0, measured = 0;
             for (int i = 0; i < samples.Length; i++)
             {
                 var interval = _history[(start + i) % _history.Length];
                 samples[i] = new(interval.Up, interval.Down, interval.Seconds, interval.Missing);
                 elapsed += interval.Seconds;
+                // Fehlende Intervalle bleiben bis zum Verlassen des Rings unbekannt.
+                errors = AddCounters(errors, interval.Errors);
+                discards = AddCounters(discards, interval.Discards);
                 if (interval.Missing) continue;
                 sent += interval.Sent;
                 received += interval.Received;
@@ -135,7 +166,7 @@ public sealed partial class BridgeController
             }
             if (measured == 0) return new(samples, 0, 0, elapsed);
             var total = new Interval(sent, received, measured);
-            return new(samples, total.Up, total.Down, elapsed);
+            return new(samples, total.Up, total.Down, elapsed) { Errors = errors, Discards = discards };
         }
     }
 
@@ -148,7 +179,11 @@ public sealed partial class BridgeController
         [FieldOffset(12)] public Guid Guid;
         [FieldOffset(1156)] public OperationalStatus Status;
         [FieldOffset(1208)] public ulong InOctets;
+        [FieldOffset(1232)] public ulong InDiscards;
+        [FieldOffset(1240)] public ulong InErrors;
         [FieldOffset(1280)] public ulong OutOctets;
+        [FieldOffset(1304)] public ulong OutDiscards;
+        [FieldOffset(1312)] public ulong OutErrors;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 168)]
@@ -181,7 +216,8 @@ public sealed partial class BridgeController
             if (row.Status != OperationalStatus.Up) return true;
             var ip = new IpInterfaceRow { Family = 2, Luid = luid }; // AF_INET
             if (GetIpInterfaceEntry(ref ip) != 0 || ip.Luid != luid || ip.Family != 2) return false;
-            RecordTraffic(expected, Stopwatch.GetTimestamp(), (long)row.OutOctets, (long)row.InOctets);
+            RecordTraffic(expected, Stopwatch.GetTimestamp(), (long)row.OutOctets, (long)row.InOctets,
+                new PacketPair(row.InErrors, row.OutErrors), new PacketPair(row.InDiscards, row.OutDiscards));
             active = true;
             return true;
         }
@@ -189,12 +225,26 @@ public sealed partial class BridgeController
         catch (DllNotFoundException) { return false; }
     }
 
+    // Die Ersatzmessung verwendet dieselbe Statistik wie die Byterate.
+    // Ein fehlender Paketzähler entwertet nicht die übrigen Messwerte.
+    internal static PacketPair? ReadPackets(IPInterfaceStatistics stats, bool errors)
+    {
+        try
+        {
+            long incoming = errors ? stats.IncomingPacketsWithErrors : stats.IncomingPacketsDiscarded;
+            long outgoing = errors ? stats.OutgoingPacketsWithErrors : stats.OutgoingPacketsDiscarded;
+            return incoming < 0 || outgoing < 0 ? null : new PacketPair((ulong)incoming, (ulong)outgoing);
+        }
+        catch (Exception) { return null; }
+    }
+
     internal void MeasureTraffic(NetworkInterface nic, Guid expected)
     {
         try
         {
             var stats = nic.GetIPStatistics();
-            RecordTraffic(expected, Stopwatch.GetTimestamp(), stats.BytesSent, stats.BytesReceived);
+            RecordTraffic(expected, Stopwatch.GetTimestamp(), stats.BytesSent, stats.BytesReceived,
+                ReadPackets(stats, errors: true), ReadPackets(stats, errors: false));
         }
         catch (Exception)
         {

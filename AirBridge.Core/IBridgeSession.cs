@@ -4,6 +4,8 @@ namespace AirBridge.Core;
 // Klickfolgen ohne WLAN, Administratorabfrage oder Windows-Eingriffe prüfen.
 public interface IBridgeSession
 {
+    // Beim Öffnen genügt eine lokale Vorschau. Die Startprüfung bleibt verpflichtend.
+    Task<BridgeStatus> PreviewAsync() => DiagnoseAsync();
     Task<BridgeStatus> DiagnoseAsync();
     Task<BridgeStatus> StartAsync(string ssid, string passphrase, CancellationToken cancel = default);
     Task<BridgeStatus> StopAsync();

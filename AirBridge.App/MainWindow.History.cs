@@ -69,6 +69,14 @@ public partial class MainWindow
             HistoryNote.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty, hint);
         }
         DeviceCountText.Text = T("Geräte", "Devices") + "  " + (devices?.ToString() ?? "–");
+        // Nur Adapterzähler. Daraus lässt sich keine Verlustquote des Streams ableiten.
+        var culture = CultureInfo.GetCultureInfo(_english ? "en-US" : "de-DE");
+        var errors = history?.Errors?.ToString("N0", culture) ?? "–";
+        var discards = history?.Discards?.ToString("N0", culture) ?? "–";
+        PacketCounters.Text = T($"Paketfehler  {errors}     ·     Verworfen  {discards}",
+                                $"Packet errors  {errors}     ·     Discarded  {discards}");
+        PacketCounters.Foreground = (history?.Errors is > 0 || history?.Discards is > 0)
+            ? PacketWarning : Foreground;
         if (history is not { Samples.Length: > 0, Seconds: > 0 })
         {
             HistoryUp.Text = HistoryDown.Text = "–";
@@ -78,7 +86,6 @@ public partial class MainWindow
             return;
         }
 
-        var culture = CultureInfo.GetCultureInfo(_english ? "en-US" : "de-DE");
         string Rate(double value) => value.ToString("F1", culture) + " Mbit/s";
         var latest = history.Samples[^1];
         HistoryWaiting.Visibility = Visibility.Collapsed;
@@ -109,6 +116,8 @@ public partial class MainWindow
         DownCurve.Data = down;
         MissingBands.Data = bands;
     }
+
+    private static readonly SolidColorBrush PacketWarning = Brush("#FFB887");
 
     private static void DrawIntervals(TrafficHistory history, double ceiling,
         StreamGeometryContext send, StreamGeometryContext receive, StreamGeometryContext? missing)
