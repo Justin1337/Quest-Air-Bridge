@@ -8,10 +8,9 @@
 
 Create a dedicated 5 GHz Wi-Fi connection between your PC and a Meta Quest with a D-Link DWA-F18. Keep the PC online through a separate Ethernet or Wi-Fi adapter. To stream a game or desktop, you also need compatible streaming software on both devices.
 
-| Windows · x64 | Linux · DEB and ZIP |
-| --- | --- |
-| [Installation](#installation) · [Windows driver](docs/DRIVER.md#english) | [Install on Linux](linux/README.en.md) · [Linux troubleshooting](linux/README.en.md#troubleshooting) |
-| [![Windows application](docs/images/quest-air-bridge-en.png)](docs/images/quest-air-bridge-en.png) | [![Ubuntu application](linux/images/linux-en.png)](linux/images/linux-en.png) |
+[Install on Windows](#installation) · [Windows driver](docs/DRIVER.md#english) · [Install on Linux](linux/README.en.md) · [Linux troubleshooting](linux/README.en.md#troubleshooting)
+
+![Quest Air Bridge showing connection status and Wi-Fi settings](docs/images/quest-air-bridge-en.png)
 
 ## Linux
 

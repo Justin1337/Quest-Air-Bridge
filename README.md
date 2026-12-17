@@ -8,10 +8,9 @@
 
 Mit der D-Link DWA-F18 verbindest du deinen PC und eine Meta Quest über ein eigenes 5-GHz-WLAN. Über einen zweiten LAN- oder WLAN-Adapter bleibt dein PC online. Für die Bildübertragung brauchst du zusätzlich eine Streaming-App auf dem PC und der Quest.
 
-| Windows · x64 | Linux · DEB und ZIP |
-| --- | --- |
-| [Installation](#installation) · [Windows-Treiber](docs/DRIVER.md#deutsch) | [Linux installieren](linux/README.md) · [Hilfe für Linux](linux/README.md#wenn-der-start-nicht-gelingt) |
-| [![Windows-Oberfläche](docs/images/quest-air-bridge.png)](docs/images/quest-air-bridge.png) | [![Ubuntu-Oberfläche](linux/images/linux-ready.png)](linux/images/linux-ready.png) |
+[Windows installieren](#installation) · [Windows-Treiber](docs/DRIVER.md#deutsch) · [Linux installieren](linux/README.md) · [Hilfe für Linux](linux/README.md#wenn-der-start-nicht-gelingt)
+
+![Quest Air Bridge mit Verbindungsstatus und WLAN-Einstellungen](docs/images/quest-air-bridge.png)
 
 ## Linux
 
