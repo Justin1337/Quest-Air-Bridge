@@ -99,7 +99,7 @@ Alle Abbildungen zeigen die echte Oberfläche mit Beispieldaten.
 
 ## Wenn der Start nicht gelingt
 
-- **Air Bridge fehlt** – Prüfe die USB-Zuordnung. Bei einer VM kann der Stick nur von einem Betriebssystem gleichzeitig verwendet werden.
+- **Air Bridge fehlt** – Schließe die DWA-F18 direkt am PC an und klicke auf „Erneut prüfen“. Erscheint der Stick weiterhin nicht, prüfe mit `lsusb -d 2001:3323`, ob Linux ihn erkennt.
 - **Funkregion prüfen** – `iw reg get` zeigt die geltenden Einstellungen. Bei `no IR` darf die App auf dem markierten Kanal kein eigenes Netz starten. Die App ändert die Funkregion nicht.
 - **Freigabe abgelehnt** – Prüfe in deiner lokalen grafischen Sitzung die NetworkManager-Berechtigungen mit `nmcli general permissions`. Starte die Oberfläche ohne sudo.
 - **Verbindung wird unterbrochen** – Prüfe NetworkManager, die Verfügbarkeit von dnsmasq und die lokale IPv4-Vergabe. Eine aktive Route allein bestätigt keinen Internetzugang.

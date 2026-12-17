@@ -97,7 +97,7 @@ All screenshots show the running interface with sample data.
 
 ## Troubleshooting
 
-- **Air Bridge not found** – Check USB assignment. A virtual machine and the host cannot use the same physical adapter simultaneously.
+- **Air Bridge not found** – Connect the DWA-F18 directly to the PC and check again. If it still does not appear, run `lsusb -d 2001:3323` to see whether Linux detects the adapter.
 - **Check wireless region** – Run `iw reg get` to view current settings. Channels marked `no IR` cannot be used to start the hotspot. The app does not change your wireless region.
 - **Permission denied** – Check `nmcli general permissions` in your local desktop session. Run the application without sudo.
 - **Connection interrupted** – Check NetworkManager, dnsmasq availability and local IPv4 assignment. A route alone does not confirm internet connectivity.

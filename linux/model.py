@@ -228,8 +228,8 @@ def state_text(state, tr, operation="", invalid=""):
             "Linux is using the world domain 00. Starting a network is restricted on the flagged channels. Check your actual country setting."), "warning"
     hints = {
         -1: ("Prüfung läuft", "Checking adapter", "USB und Funk werden geprüft.", "Checking USB and wireless support."),
-        10: ("Air Bridge fehlt", "Air Bridge not found", "Stecke die DWA-F18 ein. In VMware muss der USB-Stick dem Linux-Gast zugeordnet sein.",
-             "Plug in the DWA-F18. In VMware, connect the USB device to the Linux guest."),
+        10: ("Air Bridge fehlt", "Air Bridge not found", "Schließe die DWA-F18 direkt am PC an und prüfe die Verbindung erneut.",
+             "Connect the DWA-F18 directly to the PC and check the connection again."),
         11: ("Zuordnung unklar", "Ambiguous setup", "Prüfe doppelte Adapter oder WLAN-Schnittstellen.",
              "Check for duplicate adapters or Wi-Fi interfaces."),
         12: ("WLAN-Gerät fehlt", "Wi-Fi interface missing", "USB ist sichtbar. Prüfe die Firmware und den Treiber rtw89_8852au.",

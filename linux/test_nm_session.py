@@ -424,7 +424,7 @@ class SessionTests(unittest.TestCase):
 
 class VariantTests(unittest.TestCase):
     def test_real_glib_wire_format_if_installed(self):
-        # Also works in an offline Ubuntu guest with no adapter or NetworkManager service.
+        # This test runs offline, without an adapter or NetworkManager service.
         try:
             from gi.repository import GLib
         except ImportError:
