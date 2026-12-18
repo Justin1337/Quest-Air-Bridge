@@ -14,18 +14,24 @@ Create a dedicated 5 GHz Wi-Fi connection between your PC and a Meta Quest with 
 
 ## Linux
 
-We recommend **Ubuntu 26.04 LTS** for the DWA-F18. You need a compatible driver and Wi-Fi firmware from your distribution. The app also requires Python 3.10 or later, GTK 3 and NetworkManager.
+We recommend **Ubuntu 26.04 LTS** for the DWA-F18. Plug the adapter directly into your PC. To stay online, use Ethernet or a second Wi-Fi adapter for internet access.
 
-- **Debian package (.deb)** for Ubuntu, Debian and Ubuntu-based Linux Mint.
-- **Portable ZIP** for other distributions such as Fedora, Arch Linux or openSUSE if they meet the requirements. Install dependencies through your distribution’s package manager.
+| Your system | Download and instructions |
+| --- | --- |
+| Ubuntu, Debian or Ubuntu-based Linux Mint | [Install the Debian package](linux/README.en.md#recommended-debian-package) |
+| Fedora, Arch Linux, openSUSE or another Linux desktop with NetworkManager and GTK 3 | [Set up the portable ZIP](linux/README.en.md#portable-zip) |
 
-To install with APT, download the Debian package and [verify its SHA-256 checksum](linux/README.en.md#recommended-debian-package). Open a terminal in the download folder and run the following command.
+**Quick start for Ubuntu, Debian and Mint**
+
+1. Download the [Debian package](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) and [verify it](linux/README.en.md#recommended-debian-package).
+2. Open the folder containing the file in your file manager. Right-click a blank area and select **Open in Terminal**.
+3. Run this command and confirm the installation.
 
 ```sh
 sudo apt install ./quest-air-bridge_0.6.0_all.deb
 ```
 
-Open **Quest Air Bridge** from the app menu as a regular user. The Linux driver must support a 5 GHz access point. The [Linux guide](linux/README.en.md) covers the portable edition, firmware, autostart and removal.
+Open **Quest Air Bridge** from the app menu. Select **EN**, then **Start**. Once **Air Bridge active** appears, connect your Quest to the displayed Wi-Fi network. If the adapter is missing, [check the driver](linux/README.en.md#check-the-driver).
 
 ## Windows
 

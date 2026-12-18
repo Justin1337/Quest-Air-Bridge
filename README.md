@@ -14,18 +14,24 @@ Mit der D-Link DWA-F18 verbindest du deinen PC und eine Meta Quest über ein eig
 
 ## Linux
 
-Für die DWA-F18 empfehlen wir **Ubuntu 26.04 LTS**. Du brauchst einen passenden Treiber und die WLAN-Firmware deiner Distribution. Außerdem sind Python ab 3.10, GTK 3 und NetworkManager erforderlich.
+Wir empfehlen **Ubuntu 26.04 LTS** für die DWA-F18. Schließe den Stick direkt an den PC an. Wenn der PC online bleiben soll, nutze dafür Ethernet oder einen zweiten WLAN-Adapter.
 
-- **Debian-Paket (.deb)** für Ubuntu, Debian und Linux Mint auf Ubuntu-Basis.
-- **Portable ZIP** für andere Distributionen wie Fedora, Arch Linux oder openSUSE, sofern die Voraussetzungen erfüllt sind. Installiere die Abhängigkeiten über den jeweiligen Paketmanager.
+| Dein System | Download und Anleitung |
+| --- | --- |
+| Ubuntu, Debian oder Linux Mint auf Ubuntu-Basis | [Debian-Paket installieren](linux/README.md#empfohlenes-debian-paket) |
+| Fedora, Arch Linux, openSUSE oder ein anderer Linux-Desktop mit NetworkManager und GTK 3 | [Portable ZIP einrichten](linux/README.md#portable-zip) |
 
-Für die Installation mit APT lade das Debian-Paket herunter und [prüfe die SHA-256-Summe](linux/README.md#empfohlenes-debian-paket). Öffne im Download-Ordner ein Terminal und führe diesen Befehl aus.
+**Schnellstart für Ubuntu, Debian und Mint**
+
+1. Lade das [Debian-Paket](https://github.com/Justin1337/Quest-Air-Bridge/releases/download/v0.6.0/quest-air-bridge_0.6.0_all.deb) herunter und [prüfe die Datei](linux/README.md#empfohlenes-debian-paket).
+2. Öffne im Dateimanager den Ordner mit der Datei. Klicke mit der rechten Maustaste auf eine freie Stelle und wähle **Im Terminal öffnen**.
+3. Führe diesen Befehl aus und bestätige die Installation.
 
 ```sh
 sudo apt install ./quest-air-bridge_0.6.0_all.deb
 ```
 
-Öffne **Quest Air Bridge** im Anwendungsmenü als normaler Benutzer. Der Linux-Treiber muss einen 5-GHz-Hotspot unterstützen. Die [Linux-Anleitung](linux/README.md) erklärt die portable Ausgabe, Firmware, Autostart und Deinstallation.
+Öffne **Quest Air Bridge** im Anwendungsmenü. Klicke auf **Starten** und verbinde die Quest mit dem angezeigten WLAN, sobald **Air Bridge aktiv** erscheint. Bei fehlendem Adapter hilft die [Treiberprüfung](linux/README.md#treiber-prüfen).
 
 ## Windows
 
